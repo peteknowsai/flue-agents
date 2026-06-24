@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Museums4All Agent — Design</title>
+<style>
+  :root{
+    --ink:#1a1d24; --muted:#5c6470; --line:#e3e6eb; --bg:#fbfcfd; --card:#fff;
+    --accent:#1f6feb; --accent-soft:#e8f0fe; --good:#1a7f4b; --good-soft:#e6f5ec;
+    --warn:#9a6700; --warn-soft:#fff4d6; --wa:#25d366; --wa-bg:#e5ddd5; --wa-dk:#075e54;
+    --purple:#6f42c1; --purple-soft:#f1ebfb;
+    --code-bg:#f4f6f9; --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.55;font-size:16px}
+  .wrap{max-width:920px;margin:0 auto;padding:48px 28px 96px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:22px;margin-bottom:34px}
+  .kicker{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  h1{font-size:42px;line-height:1.05;margin:.18em 0 .12em;letter-spacing:-.02em}
+  .sub{font-size:19px;color:var(--muted);max-width:680px}
+  .meta{margin-top:14px;font-size:13px;color:var(--muted);font-family:var(--mono)}
+  h2{font-size:26px;margin:52px 0 8px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px}
+  h2 .n{font-size:15px;color:var(--accent);font-family:var(--mono);font-weight:700}
+  h3{font-size:18px;margin:26px 0 6px}
+  p{margin:10px 0}
+  .lede{font-size:18px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
+    border-radius:10px;padding:20px 24px;margin:24px 0}
+  .lede b{color:var(--ink)}
+  code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1.5px 6px;border-radius:5px}
+  pre{background:#0f1419;color:#e6edf3;border-radius:10px;padding:18px 20px;overflow-x:auto;font-size:13px;line-height:1.5}
+  pre code{background:none;padding:0;color:inherit;font-size:13px}
+  .tok-c{color:#7ee787}.tok-k{color:#ff7b72}.tok-s{color:#a5d6ff}.tok-m{color:#d2a8ff}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;background:var(--card)}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f0f3f7;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  td code{font-size:.85em}
+  .grid{display:grid;gap:16px;margin:20px 0}
+  .cols-2{grid-template-columns:1fr 1fr}.cols-3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:720px){.cols-2,.cols-3{grid-template-columns:1fr}.flow-row{flex-direction:column}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .card h4{margin:0 0 6px;font-size:15px}
+  .card p{margin:4px 0;font-size:14px;color:var(--muted)}
+  .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;vertical-align:middle}
+  .pill.ok{background:var(--good-soft);color:var(--good)}
+  .pill.todo{background:var(--warn-soft);color:var(--warn)}
+  .pill.opt{background:#eef0f3;color:var(--muted)}
+  .pill.new{background:var(--purple-soft);color:var(--purple)}
+  ul{margin:8px 0;padding-left:22px}li{margin:4px 0}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;margin:24px 0}
+  .flow-row{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+  .node{border:2px solid var(--ink);border-radius:10px;padding:12px 16px;text-align:center;background:#fff;min-width:120px}
+  .node .t{font-weight:700;font-size:14px}.node .d{font-size:11px;color:var(--muted);margin-top:2px}
+  .node.db{border-color:var(--good);background:var(--good-soft)}
+  .node.agent{border-color:var(--accent);background:var(--accent-soft)}
+  .node.ext{border-style:dashed;border-color:var(--muted)}
+  .arr{font-size:22px;color:var(--muted);font-weight:700}
+  .arr small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-align:center}
+  .phone{width:300px;background:var(--wa-bg);border-radius:26px;border:10px solid #111;
+    box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden;margin:0 auto}
+  .wa-bar{background:var(--wa-dk);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px}
+  .wa-av{width:34px;height:34px;border-radius:50%;background:#25d366;display:flex;align-items:center;justify-content:center;font-size:17px}
+  .wa-bar .nm{font-weight:600;font-size:15px}.wa-bar .st{font-size:11px;opacity:.8}
+  .wa-body{padding:14px 12px;min-height:360px;display:flex;flex-direction:column;gap:8px;
+    background-image:linear-gradient(rgba(229,221,213,.6),rgba(229,221,213,.6))}
+  .msg{max-width:82%;padding:7px 10px;border-radius:9px;font-size:13.5px;line-height:1.4;box-shadow:0 1px 1px rgba(0,0,0,.08);position:relative}
+  .msg.in{background:#fff;align-self:flex-start;border-top-left-radius:2px}
+  .msg.out{background:#d9fdd3;align-self:flex-end;border-top-right-radius:2px}
+  .msg .tm{font-size:9.5px;color:#667;float:right;margin:4px 0 -2px 8px}
+  .loc{background:#cdeccb !important;padding:0;overflow:hidden}
+  .loc .map{height:78px;background:linear-gradient(135deg,#add0a0,#8fc7e0);position:relative}
+  .loc .pin{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);font-size:22px}
+  .loc .cap{padding:6px 9px;font-size:12px;color:#345}
+  .museum{border-left:3px solid var(--accent);padding-left:8px;margin:5px 0}
+  .museum b{font-size:13px}.museum span{color:#557;font-size:12px}
+  .play{display:block;margin:14px auto 0;background:var(--wa);color:#fff;border:none;border-radius:22px;
+    padding:9px 22px;font-size:14px;font-weight:600;cursor:pointer}
+  .play:hover{filter:brightness(.95)}
+  .note{font-size:13px;color:var(--muted);text-align:center;margin-top:8px}
+  .phase{display:flex;gap:14px;margin:14px 0;align-items:flex-start}
+  .phase .num{flex:0 0 38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:700}
+  .phase .num.opt{background:#aab}
+  .phase .body h4{margin:4px 0 2px}.phase .body p{margin:2px 0;font-size:14px;color:var(--muted)}
+  .callout{border-radius:10px;padding:14px 18px;margin:16px 0;font-size:14.5px}
+  .callout.warn{background:var(--warn-soft);border:1px solid #f0d98a}
+  .callout.info{background:var(--accent-soft);border:1px solid #c5dafc}
+  .callout.star{background:var(--purple-soft);border:1px solid #d6c5f0}
+  footer{margin-top:60px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Design Spec · Pre-implementation</div>
+  <h1>Museums4All Agent</h1>
+  <div class="sub">A WhatsApp bot that finds Museums-for-All museums near you — and along your route — all 1,739 of them living locally in Turso, served by a Flue agent on Cloudflare.</div>
+  <div class="meta">specs/m4all-agent-design.html · 2026-06-23 · status: awaiting Pete's review</div>
+</header>
+
+<div class="lede">
+  <b>In one sentence:</b> You share a location pin (or a "driving Denver → Moab") in WhatsApp, and a fast, cheap LLM agent replies with the nearest / on-the-way museums that honor the <b>Museums for All</b> EBT free-or-reduced-admission program — pulled from a local Turso database of all 1,739 participating museums, with Google Maps directions links. It learns what kind of museums you love over time. No live API calls at chat time; the whole dataset is refreshed weekly with a diff.
+</div>
+
+<div class="callout star">
+  <b>★ Product north star.</b> v1 is a personal/family tool, but we're building on Cloudflare precisely because this could become <b>a better front door to Museums for All than the program's own website</b> — which is hard to navigate. Every choice below keeps that door open: per-user agents (multi-tenant by construction), a standalone Worker, soft-deleted data, swappable models. Going public later changes only the <i>front door</i> (a dedicated WhatsApp Business number + self-serve onboarding), not the engine.
+</div>
+
+<h2><span class="n">01</span> What we're building</h2>
+<p>Museums for All (<code>museums4all.org</code>) is an IMLS program: cardholders get free or steeply reduced admission at participating museums. The pain point is <i>discovery while traveling</i> — there's a clunky map on their site but nothing you can text from the road. This bot fixes exactly that.</p>
+<p>The data turned out to be a gift. The site runs the <b>Maps Marker Pro</b> WordPress plugin, which exposes one static GeoJSON endpoint:</p>
+<pre><code>https://museums4all.org/mmp/export/geojson/1/   <span class="tok-c">→ 1,739 museums, ~1.7 MB, one request</span></code></pre>
+<p>Every feature gives us <b>name</b>, a geocoded <b>address</b> (street/city/county/state/zip), exact <b>lat/lon</b>, and a popup HTML blob holding <b>website</b> + <b>phone</b>. No pagination, no JS rendering, no rate limits. Ingestion is parse-and-clean, not a hard scrape.</p>
+
+<h2><span class="n">02</span> Locked decisions</h2>
+<table>
+  <tr><th>Decision</th><th>Choice</th><th>Why</th></tr>
+  <tr><td>Data location</td><td><b>Everything local in Turso</b>; agent never hits an external API at chat time</td><td>Wants the full dataset local, fast, no live dependency</td></tr>
+  <tr><td>Refresh</td><td><b>Weekly Cloudflare Cron</b>, diff-aware (new / changed / removed)</td><td>List changes rarely; cheap to keep current without churn</td></tr>
+  <tr><td>Hosting</td><td><b>Flue on Cloudflare Workers</b> + Durable Objects (not a Pi agent on a cell)</td><td>Clean serverless deploy, no OAuth-token babysitting, scales to a product. (The ChatGPT-subscription path would've forced a cell — rejected for productizability.)</td></tr>
+  <tr><td>Model</td><td><b>Cheap & fast, swappable via env.</b> Default <b>Gemini 3.5 Flash</b>; alternate <code>openai/gpt-5.5:low</code>. One config string in Flue.</td><td>The job is tool-routing + formatting, not frontier reasoning. Opus is overkill. pi-ai makes the swap trivial — benchmark on real queries.</td></tr>
+  <tr><td>Google Maps</td><td><b>Deep links</b> at runtime (free URLs); <b>Places API</b> only at refresh time to <i>cache</i> hours/ratings/photos into Turso</td><td>Reconciles "rich data" with "no live API hits" — enrichment is pre-baked</td></tr>
+  <tr><td>WhatsApp</td><td><b>Reuse homezero's existing bridge + number</b>, add a museum-intent route</td><td>No new phone number; bridge already runs. Same number, different routing.</td></tr>
+  <tr><td>Audience (v1)</td><td><b>Pete + family</b>, phone-number allowlist — on a <b>product-capable</b> architecture</td><td>Ship a personal tool now; the per-user design already scales to public later</td></tr>
+  <tr><td>Stack</td><td>Mirror homezero's <code>flue/</code>: <b>Flue</b> (<code>@flue/runtime</code>) + <code>agents</code> SDK, Workers + DOs, Hono, Valibot, <code>@libsql/client</code></td><td>Paved road — copy the proven pattern</td></tr>
+</table>
+
+<h2><span class="n">03</span> Architecture</h2>
+<div class="flow">
+  <div class="flow-row">
+    <div class="node ext"><div class="t">museums4all.org</div><div class="d">GeoJSON export</div></div>
+    <div class="arr">→<small>weekly cron</small></div>
+    <div class="node"><div class="t">Ingest</div><div class="d">parse · diff · enrich</div></div>
+    <div class="arr">→</div>
+    <div class="node db"><div class="t">Turso DB</div><div class="d">museums table</div></div>
+  </div>
+  <div class="flow-row" style="margin-top:22px">
+    <div class="node ext"><div class="t">📍 WhatsApp</div><div class="d">you, traveling</div></div>
+    <div class="arr">⇄</div>
+    <div class="node ext"><div class="t">Zero/bridge</div><div class="d">Baileys + museum route</div></div>
+    <div class="arr">⇄<small>HTTP</small></div>
+    <div class="node agent"><div class="t">MuseumAgent</div><div class="d">Flue DO · cheap LLM</div></div>
+    <div class="arr">→<small>queries</small></div>
+    <div class="node db"><div class="t">Turso DB</div></div>
+  </div>
+  <p class="note" style="margin-top:18px">Top row runs weekly, unattended. Bottom row is the live chat path — and it touches nothing but our own database (plus free Google Maps URLs in the reply).</p>
+</div>
+
+<h2><span class="n">04</span> Data layer <span class="pill ok">paved road</span></h2>
+<p>One <code>museums</code> table in a dedicated Turso DB on the existing <code>peteknowsai</code> org (separate from homezero's <code>homezero-market</code> DB). Same <code>getTursoClient()</code> lazy-<code>@libsql/client/web</code> pattern homezero already uses.</p>
+<table>
+  <tr><th>Group</th><th>Columns</th></tr>
+  <tr><td>Core (from GeoJSON)</td><td><code>id, name, street, city, county, state, zip, country, raw_address, lat, lon, website, phone</code></td></tr>
+  <tr><td>Enrichment <span class="pill opt">fast-follow</span></td><td><code>place_id, category, rating, ratings_count, hours_json, photo_ref, price_level, enriched_at</code> — all nullable, cached from Places</td></tr>
+  <tr><td>Diff bookkeeping</td><td><code>source_hash, first_seen, last_seen, removed_at</code> — soft-delete, never hard-delete</td></tr>
+</table>
+<p><b>Nearest-museum query</b> = bounding-box prefilter (cheap index range on lat/lon) then haversine ordering, entirely in SQL — no external call.</p>
+
+<h2><span class="n">05</span> Ingestion pipeline <code>ingest/</code></h2>
+<div class="grid cols-2">
+  <div class="card"><h4>1 · Fetch & parse</h4><p>Pull the GeoJSON. Split the geocoded address into components; pull <code>website</code> + <code>phone</code> out of the popup HTML. Drop the marker icon/zoom noise.</p></div>
+  <div class="card"><h4>2 · Hash & diff</h4><p>Compute a <code>source_hash</code> per museum. Compare to Turso: insert new, update changed, set <code>removed_at</code> on any that vanished. Log a run summary (added / changed / removed).</p></div>
+  <div class="card"><h4>3 · Enrich <span class="pill opt">fast-follow</span></h4><p>For new museums, one-time Places lookup → cache <code>category</code> + hours/rating/photos. Refresh details on a slower cadence. Skipped entirely if no key is set.</p></div>
+  <div class="card"><h4>4 · Schedule</h4><p>Runs locally first (verify 1,739 rows), then as a <b>weekly Cloudflare Cron</b> Worker — same mechanism as homezero's daily market sweep.</p></div>
+</div>
+
+<h2><span class="n">06</span> The agent <code>agent/</code> <span class="pill ok">copies flue/</span></h2>
+<p>Mirror <code>Zero/homezero/flue/</code>. One <b>Durable Object per phone number</b> (conversation memory + preference profile, like homezero's per-household advisor), addressed at <code>/agents/museum/:phone</code>. The model is <b>env-driven and swappable</b> — providers registered direct against their APIs (no CF AI Gateway; the Flue skill is explicit it strips reasoning and is flaky).</p>
+<pre><code><span class="tok-k">export default</span> createAgent((ctx) => {
+  <span class="tok-k">const</span> phone = ctx.id;                              <span class="tok-c">// the :phone from the route</span>
+  <span class="tok-k">return</span> {
+    model: ctx.env.MUSEUM_MODEL ?? <span class="tok-s">'google/gemini-3.5-flash'</span>,  <span class="tok-c">// swap: 'openai/gpt-5.5'</span>
+    thinkingLevel: <span class="tok-s">'low'</span>,                            <span class="tok-c">// cheap + fast; bump only if tool-calls wobble</span>
+    instructions: MUSEUM_INSTRUCTIONS,                <span class="tok-c">// always lead with the EBT benefit</span>
+    tools: makeMuseumTools(getTursoClient, { phone }),
+  };
+});</code></pre>
+<p><b>Tools</b> (each a <code>defineTool</code> with a valibot schema, returning a plain string the model formats into the reply) — all read-only over local Turso:</p>
+<table>
+  <tr><th>Tool</th><th>Does</th></tr>
+  <tr><td><code>find_nearby(lat, lon, radius?, limit?)</code></td><td>Haversine query → nearest museums + distance + a Maps directions link each</td></tr>
+  <tr><td><code>find_along_route(from, to, corridor_miles?)</code> <span class="pill new">travel</span></td><td>Sample points along the path between two coordinates, return museums within the corridor — "what's worth a stop on this drive." Pure local geometry, no Directions API.</td></tr>
+  <tr><td><code>search(query)</code></td><td>Name / city / state text match</td></tr>
+  <tr><td><code>museum_details(id)</code></td><td>Full record incl. cached hours/ratings/photos + Maps link</td></tr>
+</table>
+<div class="callout info"><b>"How much?" — the default answer is the program benefit.</b> Exact per-museum M4A rates aren't in any dataset (they live on each museum's own site). So the agent always leads with the standard: <b>free or reduced admission (generally $0–$3, often up to 4 people) on showing your EBT/SNAP card</b> — "practically free for you" — then offers the website/phone for specifics. Scraping 1,739 sites for exact rates is a possible later LLM-enrichment job, not v1.</div>
+
+<h2><span class="n">07</span> Preferences &amp; the dream cycle <span class="pill new">mirrors homezero</span></h2>
+<p>Each per-phone DO learns who you are using the same <b>dream</b> pattern homezero's advisor runs — a scheduled, <i>silent</i> consolidation pass (no outbound message), distinct from the fast live chat loop. "Fast where the user is, slow where the thinking is."</p>
+<div class="grid cols-3">
+  <div class="card"><h4>Live loop</h4><p>Every message appends to a raw <code>conversation_log</code> in the DO's SQLite. Before replying, the agent reads the current <code>PROFILE.md</code> first — "orient before you answer."</p></div>
+  <div class="card"><h4>Dream (scheduled)</h4><p>A cron tick POSTs a <code>{kind:'dream'}</code> to each active DO. It reads the log since the last dream, distills durable signal — categories you light up about, places visited/liked, what you skip — and rewrites <code>PROFILE.md</code>. Old detail collapses; the raw log stays as the audit trail.</p></div>
+  <div class="card"><h4>Feedback</h4><p><code>PROFILE.md</code> is read at the top of every future reply and used to <b>rank</b> results and <b>flag the standout</b> — "the highest-rated science museum on your route is X." Conclusions must trace to what <i>you</i> said, not the bot's own prior framing.</p></div>
+</div>
+<p>Homezero keeps this as <b>agent-followed prose</b> (a runbook section + a HEARTBEAT cadence), not a hard-coded function — the model does the synthesis. We adopt the same: a short dream instruction block + the cron trigger. Profile + log live in the DO's own SQLite (per phone), so it's inherently per-user and private.</p>
+
+<h2><span class="n">08</span> WhatsApp wiring</h2>
+<p>The museum agent Worker is <b>fully standalone</b> (its own Worker + custom domain). The only touch to <code>Zero/bridge</code> is a thin <b>museum-intent route</b> — a few lines, its own PR in that repo:</p>
+<ul>
+  <li>Inbound is a <b>location pin</b>, or starts with <code>/museum</code>, or reads as a museum/travel query → POST to the MuseumAgent Worker, reply via the bridge's existing <code>/send</code>.</li>
+  <li>Everything else falls through to homezero's advisor, unchanged.</li>
+  <li>A <b>phone allowlist</b> gates the museum route. Bearer-auth between bridge and Worker (the <code>AUTH_PASSWORD</code> pattern Flue already uses).</li>
+</ul>
+<div class="callout info"><b>Same number, "different channel" = different routing.</b> WhatsApp has no real channel concept — one number is one account — so intent-routing on the existing bridge is the clean way to add a second bot without a second number. (For the public product later: a dedicated WhatsApp Business / Cloud API number replaces this front door.)</div>
+
+<h2><span class="n">09</span> The experience</h2>
+<div class="phone">
+  <div class="wa-bar"><div class="wa-av">🏛️</div><div><div class="nm">Museum Finder</div><div class="st">online</div></div></div>
+  <div class="wa-body" id="chat"></div>
+</div>
+<button class="play" onclick="playChat()">▶ Play the conversation</button>
+<div class="note">Mockup of the v1 location-pin flow. Not wired to anything — illustration only.</div>
+
+<h2><span class="n">10</span> Build order</h2>
+<div class="phase"><div class="num">1</div><div class="body"><h4>Data → Turso <span class="pill ok">no external deps</span></h4><p>Ingestion script, schema, diff logic. Verify all 1,739 rows land locally. Independently useful.</p></div></div>
+<div class="phase"><div class="num">2</div><div class="body"><h4>Agent over Turso</h4><p>Flue Worker + MuseumAgent DO + <code>find_nearby</code> / <code>find_along_route</code> / <code>search</code> / <code>museum_details</code>. Model via env (default Gemini Flash). Test via <code>curl</code>: post a lat/lon, get museums. Quick model bake-off here.</p></div></div>
+<div class="phase"><div class="num">3</div><div class="body"><h4>WhatsApp end-to-end</h4><p>Add the bridge museum-intent route. Real location pin on the real number → real reply. The "it works" moment.</p></div></div>
+<div class="phase"><div class="num">4</div><div class="body"><h4>Dream cycle / preferences</h4><p>Conversation log + <code>PROFILE.md</code> in the DO, the dream instruction block, the cron tick. Ranking + highlights feed back in.</p></div></div>
+<div class="phase"><div class="num opt">5</div><div class="body"><h4>Enrichment <span class="pill opt">fast-follow</span></h4><p>Places caching at ingest — category, hours, rating, photos. Needs a Google key. Layered on after the bot already works.</p></div></div>
+<div class="phase"><div class="num">6</div><div class="body"><h4>Weekly cron refresh</h4><p>Promote the ingest script to a scheduled Worker. Set-and-forget freshness.</p></div></div>
+<p style="font-size:14px;color:var(--muted)">Order matters: <b>1 → 2 → 3</b> is a fully working bot. 4–6 are the companion smarts, richer data, and automation on top.</p>
+
+<h2><span class="n">11</span> Setup dependencies</h2>
+<table>
+  <tr><th>Dep</th><th>Status</th><th>Action</th></tr>
+  <tr><td>Flue skill / template</td><td><span class="pill ok">have it</span></td><td><code>Zero/homezero/.claude/skills/flue/SKILL.md</code> — copy patterns</td></tr>
+  <tr><td>Dream-cycle pattern</td><td><span class="pill ok">have it</span></td><td><code>Zero/cells/advisor/RUNBOOK.md</code> §8b + <code>HEARTBEAT.md</code> — mirror</td></tr>
+  <tr><td>Turso account</td><td><span class="pill ok">have it</span></td><td>Org <code>peteknowsai</code>. Need: install <code>turso</code> CLI + one-time <code>turso auth login</code>, then create a <code>museums4all</code> DB</td></tr>
+  <tr><td>Model provider key</td><td><span class="pill todo">need</span></td><td><code>GEMINI_API_KEY</code> (default) and/or <code>OPENAI_API_KEY</code> as Worker secrets — whichever models we benchmark</td></tr>
+  <tr><td>Bridge URL + auth</td><td><span class="pill todo">need</span></td><td>The <code>Zero/bridge</code> endpoint + bearer token to wire the route</td></tr>
+  <tr><td>Google Places key</td><td><span class="pill todo">fast-follow only</span></td><td>Not in the repo. Provision fresh, or fetch from the live <code>delta-market</code> cell. <b>Not a blocker</b> for phases 1–3.</td></tr>
+</table>
+
+<h2><span class="n">12</span> Also shipping: a Turso skill</h2>
+<p>Author a <code>turso</code> <code>SKILL.md</code> mirroring the Flue one — the <code>getTursoClient()</code> lazy-import pattern, schema/migration idioms, the injected-<code>Client</code> testing pattern (<code>:memory:</code>), haversine geo-queries, and <code>turso</code> CLI basics. So Turso work is paved going forward.</p>
+
+<h2><span class="n">13</span> Non-goals (v1)</h2>
+<ul>
+  <li><b>No live geocoding.</b> "Near &lt;arbitrary place name&gt;" needs an API call — out for v1. Supported: location pins + city/state/name search + the route corridor between two coordinates.</li>
+  <li><b>No public access yet.</b> Allowlist only — but the architecture is deliberately product-ready (see north star).</li>
+  <li><b>No web UI.</b> Ever. WhatsApp is the entire interface — just agent + data + tools + skills.</li>
+  <li><b>No live API calls at chat time.</b> Hard rule. Everything the agent reads is local.</li>
+  <li><b>No frontier model.</b> Cheap-and-fast by design; swap up only if a tool-calling problem demands it.</li>
+</ul>
+
+<footer>
+  Museums4All Agent · design spec · once approved, this drives a phased implementation plan (writing-plans).
+</footer>
+
+</div>
+
+<script>
+const script = [
+  {cls:'out', html:'Heading to Phoenix this weekend — any Museums for All spots near downtown?'},
+  {cls:'in', html:'Happy to help! Drop me your location pin (📎 → Location) and I\'ll find the closest ones.'},
+  {cls:'out loc', html:'<div class="map"><div class="pin">📍</div></div><div class="cap">Downtown Phoenix, AZ</div>'},
+  {cls:'in', html:'Found <b>3 participating museums</b> within 5 miles — all <b>practically free for you</b> with your EBT card:'},
+  {cls:'in', html:'<div class="museum"><b>Arizona Science Center</b><br><span>0.4 mi · open til 5pm · ⭐ 4.6 · 602-716-2000</span><br><span>🗺️ Directions</span></div><div class="museum"><b>Heard Museum</b><br><span>2.1 mi · 2301 N Central Ave</span><br><span>🗺️ Directions</span></div><div class="museum"><b>Phoenix Art Museum</b><br><span>2.3 mi · 1625 N Central Ave</span><br><span>🗺️ Directions</span></div>'},
+  {cls:'in', html:'You usually go for science museums — the <b>Science Center</b> is the pick. Free–$3 at the desk with your card.'},
+  {cls:'out', html:'Perfect. We\'re driving to Tucson after — anything cool on the way?'},
+  {cls:'in', html:'Two worth a stop along I-10: <b>Casa Grande Ruins</b> (32 mi) and the <b>Pima Air &amp; Space Museum</b> near Tucson. Want directions to either?'}
+];
+const chat = document.getElementById('chat');
+let timers=[];
+function tnow(){const d=new Date();return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
+function playChat(){
+  timers.forEach(clearTimeout); timers=[]; chat.innerHTML='';
+  let delay=0;
+  script.forEach((m)=>{
+    delay += m.cls.includes('loc')?700:560;
+    timers.push(setTimeout(()=>{
+      const el=document.createElement('div');
+      el.className='msg '+m.cls;
+      el.innerHTML=m.html+'<span class="tm">'+tnow()+'</span>';
+      chat.appendChild(el);
+      chat.scrollTop=chat.scrollHeight;
+    }, delay));
+  });
+}
+playChat();
+</script>
+</body>
+</html>
