@@ -42,7 +42,7 @@ export default createAgent(async (ctx) => {
     const conversationRef = wa.channel.parseConversationKey(phone);
     waTools = [wa.postMessage(conversationRef)];
   } catch {
-    /* not a WhatsApp-dispatched session; no WhatsApp reply tool */
+    /* not a WhatsApp-dispatched session (e.g. /ask path); no WhatsApp reply tool */
   }
 
   return {

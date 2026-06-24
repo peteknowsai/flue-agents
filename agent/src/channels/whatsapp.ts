@@ -103,39 +103,35 @@ function conversationRef(
     type: 'individual',
     businessAccountId,
     phoneNumberId,
-    destination: { type: 'user-id', userId: message.from_user_id },
+    // Reply target must be the sender's wa_id/phone (the Cloud API `to:` field). Addressing the
+    // business-scoped user id as `recipient` does not deliver. message.from is the wa_id.
+    destination: { type: 'phone-number', phoneNumber: message.from ?? '' },
   };
 }
 
 function sendTextMessage(ref: WhatsAppConversationRef, body: string): Promise<SendMessageResponse> {
-  if (ref.type === 'group') {
-    return client.messages.sendText({
-      phoneNumberId: ref.phoneNumberId,
-      recipientType: 'group',
-      to: ref.groupId,
-      body,
-    });
-  }
-  if (ref.destination.type === 'phone-number') {
-    return client.messages.sendText({
-      phoneNumberId: ref.phoneNumberId,
-      recipientType: 'individual',
-      to: ref.destination.phoneNumber,
-      body,
-    });
-  }
-  // The high-level text helper models only `to`; use the authenticated low-level request()
-  // for the documented business-scoped user id (BSUID) `recipient` shape.
-  return client.request<SendMessageResponse>('POST', `${ref.phoneNumberId}/messages`, {
-    body: {
+  const to =
+    ref.type === 'group'
+      ? ref.groupId
+      : ref.destination.type === 'phone-number'
+        ? ref.destination.phoneNumber
+        : ref.destination.userId;
+  // Use the global fetch directly. The @kapso client's high-level sendText() throws
+  // "Illegal invocation" on workerd (its internal fetch is called with a detached `this`).
+  return fetch(`https://graph.facebook.com/v25.0/${ref.phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.WHATSAPP_ACCESS_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
       messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      recipient: ref.destination.userId,
+      recipient_type: ref.type === 'group' ? 'group' : 'individual',
+      to,
       type: 'text',
       text: { body },
-    },
-    responseType: 'json',
-  });
+    }),
+  }).then((r) => r.json()) as unknown as Promise<SendMessageResponse>;
 }
 
 // Proactively send the approved `museum_bot_intro` template — the only way WhatsApp permits a
@@ -160,8 +156,13 @@ export function postMessage(ref: WhatsAppConversationRef) {
       'Send your reply to the WhatsApp conversation bound to this agent. You MUST call this to deliver any reply on WhatsApp — text you do not send via this tool is never delivered.',
     input: v.object({ text: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)) }),
     async run({ input: { text } }) {
-      const result = await sendTextMessage(ref, text);
-      return { messageId: result.messages[0]?.id ?? null };
+      try {
+        const result = await sendTextMessage(ref, text);
+        return { messageId: result.messages?.[0]?.id ?? null };
+      } catch (e) {
+        console.log('post_whatsapp_message send failed: ' + (e instanceof Error ? e.message : String(e)));
+        throw e;
+      }
     },
   });
 }
