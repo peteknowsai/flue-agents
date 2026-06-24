@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Museums4All Agent — Deploy & WhatsApp Runbook</title>
+<style>
+  :root{--ink:#1a1d24;--muted:#5c6470;--line:#e3e6eb;--bg:#fbfcfd;--card:#fff;--accent:#1f6feb;--accent-soft:#e8f0fe;--good:#1a7f4b;--good-soft:#e6f5ec;--warn:#9a6700;--warn-soft:#fff4d6;--purple:#6f42c1;--purple-soft:#f1ebfb;--mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  .wrap{max-width:920px;margin:0 auto;padding:46px 26px 110px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:20px;margin-bottom:28px}
+  .kicker{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  h1{font-size:34px;line-height:1.06;margin:.16em 0 .1em;letter-spacing:-.02em}
+  .sub{font-size:17px;color:var(--muted);max-width:720px}
+  h2{font-size:22px;margin:42px 0 8px;letter-spacing:-.01em;border-bottom:1px solid var(--line);padding-bottom:6px}
+  h3{font-size:16px;margin:20px 0 6px}
+  p{margin:9px 0}
+  code{font-family:var(--mono);font-size:.86em;background:#f4f6f9;padding:1.5px 6px;border-radius:5px}
+  pre.code{background:#0f1419;color:#e6edf3;border-radius:10px;padding:15px 17px;overflow-x:auto;font-size:12.5px;line-height:1.5;font-family:var(--mono);white-space:pre;margin:10px 0}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px;background:var(--card)}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f0f3f7;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  td code{font-size:.82em}
+  .lede{font-size:16px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:16px 20px;margin:20px 0}
+  .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:20px}
+  .pill.human{background:#e8eefc;color:#1f4fae}.pill.ok{background:var(--good-soft);color:var(--good)}.pill.bot{background:var(--purple-soft);color:var(--purple)}
+  .callout{border-radius:10px;padding:13px 17px;margin:14px 0;font-size:14px}
+  .callout.warn{background:var(--warn-soft);border:1px solid #f0d98a}.callout.info{background:var(--accent-soft);border:1px solid #c5dafc}.callout.good{background:var(--good-soft);border:1px solid #b6e3c8}
+  ol,ul{margin:8px 0;padding-left:22px}li{margin:5px 0}
+  .step-card{border:1px solid var(--line);border-radius:12px;padding:6px 20px 16px;margin:18px 0;background:var(--card)}
+  footer{margin-top:54px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Operations Runbook · Museums4All Agent</div>
+  <h1>Deploy &amp; WhatsApp Runbook</h1>
+  <div class="sub">How to take the built <code>agent/</code> Worker live on Cloudflare and connect it to WhatsApp the native Flue way — so the museum agent (Gemini 3.5 Flash + Turso) can talk to real people, including the first text to Melayna.</div>
+</header>
+
+<div class="lede"><b>Where we are:</b> the agent code is complete and type-clean — Flue Worker, four museum tools over the shared Turso DB, per-phone Turso filesystem, the <code>@flue/whatsapp</code> channel, agent outbound reply, and a <code>/intro</code> template trigger. <b>What remains is provisioning + deploy</b> — the steps below, all of which need your accounts (Cloudflare, Turso, Meta). None require more code.</div>
+
+<div class="callout info"><b>Two ways the bot can message Melayna.</b> WhatsApp only lets a business send a free-form message <i>inside a 24-hour window that the user opens by texting first</i>. Outside that window you must send a <b>pre-approved template</b>. So: <b>(A)</b> Melayna texts the bot's number → the agent replies/introduces itself free-form (works immediately once deployed). <b>(B)</b> Once the <code>museum_bot_intro</code> template is Meta-approved, hit <code>POST /intro</code> to message her cold. Set up both.</div>
+
+<div class="callout good"><b>Fast path (no business verification):</b> the WhatsApp Cloud API gives a free <b>test number</b> that can message up to 5 <i>verified test recipients</i>. Add Melayna's <code>+17077208844</code> as a test recipient and you can demo today — both free-form replies and approved templates work to test recipients.</div>
+
+<h2>0 · Prerequisites <span class="pill human">you</span></h2>
+<ul>
+  <li><b>Cloudflare</b> account with <code>wrangler login</code> done, and the <code>museum.cells.md</code> custom domain available in the zone (or drop the route and use <code>workers.dev</code> for testing).</li>
+  <li><b>Turso</b>: the Plan-1 <code>museums4all</code> DB live with a read-only token; an <code>agents</code> group; an empty <code>cell-base</code> seed DB; a Platform API token.</li>
+  <li><b>Model</b>: a Google AI Studio key — either direct, or (preferred) already held by your <b>Cloudflare AI Gateway</b>.</li>
+  <li><b>Meta</b>: a WhatsApp Business Cloud API app (test number is fine to start).</li>
+</ul>
+
+<h2>1 · Secrets &amp; vars</h2>
+<p>Set with <code>wrangler secret put NAME</code> (secrets) or in a <code>[vars]</code> block / <code>.dev.vars</code> for local. All are typed in <code>agent/src/env.d.ts</code>.</p>
+<table>
+<tr><th>Name</th><th>What</th><th>Where from</th></tr>
+<tr><td><code>GEMINI_API_KEY</code></td><td>Google AI Studio key (or placeholder if the gateway injects its stored key)</td><td>AI Studio / AI Gateway</td></tr>
+<tr><td><code>GOOGLE_BASE_URL</code> <span class="pill ok">optional</span></td><td>Gateway endpoint; unset = direct Google. Set to your gateway's Google-AI-Studio OpenAI-compat URL to route via the AI Gateway.</td><td><code>https://gateway.ai.cloudflare.com/v1/&lt;acct&gt;/&lt;gateway&gt;/google-ai-studio/v1beta/openai</code></td></tr>
+<tr><td><code>AI_GATEWAY_TOKEN</code> <span class="pill ok">optional</span></td><td>Sent as <code>cf-aig-authorization</code> if the gateway is authenticated</td><td>AI Gateway settings</td></tr>
+<tr><td><code>MUSEUM_MODEL</code> <span class="pill ok">optional</span></td><td>Override model; default <code>google/gemini-3.5-flash</code>. Bake-off: <code>zai/glm-5.2</code> or <code>openai/gpt-5.5</code>.</td><td>—</td></tr>
+<tr><td><code>AUTH_PASSWORD</code></td><td>Gates <code>/ask</code>, <code>/intro</code>, and the agent route (Bearer or <code>?key=</code>)</td><td>you pick</td></tr>
+<tr><td><code>MUSEUMS_DB_URL</code> / <code>MUSEUMS_DB_TOKEN</code></td><td>Shared read-only museums DB (Plan 1)</td><td>Turso</td></tr>
+<tr><td><code>TURSO_PLATFORM_TOKEN</code></td><td>Creates per-phone DBs via the Platform API</td><td>Turso</td></tr>
+<tr><td><code>TURSO_ORG</code> / <code>TURSO_GROUP</code> / <code>CELL_BASE_DB</code></td><td><code>peteknowsai</code> / <code>agents</code> / <code>cell-base</code></td><td>Turso</td></tr>
+<tr><td><code>WHATSAPP_APP_SECRET</code></td><td>Verifies signed inbound webhooks</td><td>Meta app → Settings → Basic</td></tr>
+<tr><td><code>WHATSAPP_VERIFY_TOKEN</code></td><td>Verifies Meta's callback challenge</td><td>you pick a random string</td></tr>
+<tr><td><code>WHATSAPP_ACCESS_TOKEN</code></td><td>Authenticates outbound Graph API calls</td><td>Meta (temp 24h token, or a system-user token for prod)</td></tr>
+<tr><td><code>WHATSAPP_PHONE_NUMBER_ID</code></td><td>The bot's WhatsApp number id; also filters inbound</td><td>Meta → WhatsApp → API setup</td></tr>
+</table>
+
+<h2>2 · Turso setup <span class="pill human">you</span></h2>
+<pre class="code">turso group create agents              # if not already
+turso db create cell-base --group agents   # empty seed template for per-phone DBs
+# museums4all DB (Plan 1) should already exist; mint a read-only token:
+turso db tokens create museums4all --read-only
+turso auth api-tokens mint m4all-platform   # -> TURSO_PLATFORM_TOKEN</pre>
+<p>Per-phone DBs are created automatically on first contact (seeded from <code>cell-base</code>) and recorded in an <code>agent_dbs</code> registry table in the museums DB.</p>
+
+<h2>3 · Meta WhatsApp Business Cloud API <span class="pill human">you</span></h2>
+<ol>
+  <li>At <a href="https://developers.facebook.com">developers.facebook.com</a> create an app → add the <b>WhatsApp</b> product. Note the <b>test number</b> + its <code>Phone number ID</code>, and copy a temporary <code>access token</code>.</li>
+  <li>App Settings → Basic → copy the <b>App Secret</b> (<code>WHATSAPP_APP_SECRET</code>). Pick any random string for <code>WHATSAPP_VERIFY_TOKEN</code>.</li>
+  <li>WhatsApp → API setup → <b>add <code>+17077208844</code> (Melayna) as a recipient</b> and have her accept the verification prompt.</li>
+  <li>WhatsApp Manager → Message Templates → <b>Create</b> the <code>museum_bot_intro</code> template (details below) and submit for approval. (Approval can take minutes to a day.)</li>
+</ol>
+<h3>The <code>museum_bot_intro</code> template</h3>
+<table>
+<tr><td>Name</td><td><code>museum_bot_intro</code></td></tr>
+<tr><td>Category</td><td>Marketing</td></tr>
+<tr><td>Language</td><td>English (US) — <code>en_US</code></td></tr>
+<tr><td>Body</td><td>Hi {{1}}! I'm your Museums for All helper 🏛️ Text me a city or share your location and I'll find participating museums near you — most are free or just $0–$3 with a SNAP/EBT card. Say hi anytime to start exploring!</td></tr>
+<tr><td>Sample {{1}}</td><td><code>Melayna</code></td></tr>
+</table>
+
+<h2>4 · Build &amp; deploy <span class="pill human">you (or me, once authed)</span></h2>
+<div class="callout warn">This project bundles with <b><code>flue build</code></b>, not a raw <code>wrangler deploy</code> on the source tree (which fails on a missing <code>main</code> by design — the entrypoint is generated).</div>
+<pre class="code">cd agent
+npm install
+npx flue build --target cloudflare      # generates dist/ + its wrangler config
+# set every secret from §1:
+wrangler secret put GEMINI_API_KEY
+wrangler secret put AUTH_PASSWORD
+wrangler secret put MUSEUMS_DB_URL
+wrangler secret put MUSEUMS_DB_TOKEN
+wrangler secret put TURSO_PLATFORM_TOKEN
+wrangler secret put WHATSAPP_APP_SECRET
+wrangler secret put WHATSAPP_VERIFY_TOKEN
+wrangler secret put WHATSAPP_ACCESS_TOKEN
+wrangler secret put WHATSAPP_PHONE_NUMBER_ID
+# vars (TURSO_ORG/GROUP/CELL_BASE_DB, optional GOOGLE_BASE_URL/AI_GATEWAY_TOKEN/MUSEUM_MODEL)
+# can go in a [vars] block or as secrets.
+npx wrangler deploy            # deploy the built artifact (from dist/)</pre>
+
+<h2>5 · Wire the WhatsApp webhook <span class="pill human">you</span></h2>
+<p>In the Meta app → WhatsApp → Configuration → Webhook:</p>
+<ul>
+  <li><b>Callback URL:</b> <code>https://museum.cells.md/channels/whatsapp/webhook</code></li>
+  <li><b>Verify token:</b> the <code>WHATSAPP_VERIFY_TOKEN</code> you set</li>
+  <li><b>Subscribe</b> the WhatsApp Business Account to the <code>messages</code> field</li>
+</ul>
+<p>Meta sends a GET challenge (the channel answers it automatically) and signs POSTs with the app secret (the channel verifies the exact bytes). Verified text messages are dispatched to the museum agent.</p>
+
+<h2>6 · Test <span class="pill bot">verify it works</span></h2>
+<ol>
+  <li><b>Health:</b> <code>curl https://museum.cells.md/health</code> → <code>{"ok":true}</code>.</li>
+  <li><b>Agent smoke (no WhatsApp):</b><pre class="code">curl -X POST https://museum.cells.md/ask \
+  -H "Authorization: Bearer $AUTH_PASSWORD" -H 'Content-Type: application/json' \
+  -d '{"phone":"+15550000000","message":"museums near me","lat":33.44,"lon":-112.07}'</pre>
+  → JSON <code>{reply}</code> naming Arizona Science Center with the EBT line + a Google Maps link.</li>
+  <li><b>Inbound (path A):</b> from Melayna's phone, text the bot's number (or share a location pin). The agent introduces itself and replies via <code>post_whatsapp_message</code>.</li>
+  <li><b>Proactive (path B, after template approval):</b><pre class="code">curl -X POST https://museum.cells.md/intro \
+  -H "Authorization: Bearer $AUTH_PASSWORD" -H 'Content-Type: application/json' \
+  -d '{"to":"+17077208844","name":"Melayna"}'</pre>
+  → sends the approved <code>museum_bot_intro</code> template to Melayna. <code>{ok:true, messageId}</code>.</li>
+  <li>Confirm a per-agent DB was created (a row in <code>agent_dbs</code>; a <code>VISITOR.md</code> in that DB's <code>files</code> table after a taste is mentioned).</li>
+</ol>
+
+<h2>Notes &amp; known items</h2>
+<ul>
+  <li><b>npm audit (hono, 1 high + 1 moderate):</b> all in adapters this Worker doesn't use (AWS Lambda / Lambda@Edge / <code>serve-static</code> on Windows / CORS-wildcard-with-credentials). Not reachable on a Cloudflare Worker doing plain Hono routing. Not patched (a force-fix would churn the Flue beta pins).</li>
+  <li><b>AI Gateway tradeoff:</b> routing Gemini through the gateway can drop the <code>reasoning_effort</code> hint and cap <code>max_tokens</code> — immaterial for Flash on <code>thinkingLevel:'low'</code> with short replies. You gain central key management, observability, caching, spend caps.</li>
+  <li><b>Per-channel identity:</b> the <code>/ask</code> facade keys the agent by phone; the WhatsApp channel keys by Meta's business-scoped user id. The same person reached via both gets two agent instances (two <code>VISITOR.md</code>s). Fine for now; unify later if needed.</li>
+  <li><b>Cold-message reminder:</b> <code>/intro</code> only succeeds for an approved template (or a verified test recipient on the test number). Free-form replies require the user to have texted within 24h.</li>
+</ul>
+
+<footer>Museums4All · deploy runbook · agent on Flue/Cloudflare · model google/gemini-3.5-flash · WhatsApp via @flue/whatsapp (WhatsApp Business Cloud API)</footer>
+</div>
+</body>
+</html>

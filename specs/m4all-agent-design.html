@@ -123,7 +123,7 @@
   <tr><td>Hosting</td><td><b>Flue on Cloudflare Workers</b> + Durable Objects (not a Pi agent on a cell)</td><td>Clean serverless deploy, no OAuth-token babysitting, scales to a product. (The ChatGPT-subscription path would've forced a cell — rejected for productizability.)</td></tr>
   <tr><td>Model</td><td><b>Cheap & fast, swappable via env.</b> Default <b>Gemini 3.5 Flash</b> (<code>google</code>); alternates registered for one-env-var swap: <code>zai/glm-5.2</code>, <code>openai/gpt-5.5</code>. One config string in Flue.</td><td>The job is tool-routing + formatting, not frontier reasoning. Opus is overkill. pi-ai makes the swap trivial — benchmark tool-call reliability on real queries.</td></tr>
   <tr><td>Google Maps</td><td><b>Deep links</b> at runtime (free URLs); <b>Places API</b> only at refresh time to <i>cache</i> hours/ratings/photos into Turso</td><td>Reconciles "rich data" with "no live API hits" — enrichment is pre-baked</td></tr>
-  <tr><td>WhatsApp</td><td><b>Reuse homezero's existing bridge + number</b>, add a museum-intent route</td><td>No new phone number; bridge already runs. Same number, different routing.</td></tr>
+  <tr><td>WhatsApp</td><td><b>Flue's official first-party channel</b> — <code>@flue/whatsapp</code> over the WhatsApp Business Cloud API (Meta Graph), deployed on Cloudflare. <s>~~Reuse homezero's Baileys bridge~~</s> (rejected: a Mac-tethered local hack).</td><td>Native, serverless, no local process to babysit; verified webhook in, project-owned outbound client. The product-capable path.</td></tr>
   <tr><td>Audience (v1)</td><td><b>Pete + family</b>, phone-number allowlist — on a <b>product-capable</b> architecture</td><td>Ship a personal tool now; the per-user design already scales to public later</td></tr>
   <tr><td>Stack</td><td>Mirror homezero's <code>flue/</code>: <b>Flue</b> (<code>@flue/runtime</code>) + <code>agents</code> SDK, Workers + DOs, Hono, Valibot, <code>@libsql/client</code></td><td>Paved road — copy the proven pattern</td></tr>
 </table>
@@ -140,8 +140,8 @@
   <div class="flow-row" style="margin-top:22px">
     <div class="node ext"><div class="t">📍 WhatsApp</div><div class="d">you, traveling</div></div>
     <div class="arr">⇄</div>
-    <div class="node ext"><div class="t">Zero/bridge</div><div class="d">Baileys + museum route</div></div>
-    <div class="arr">⇄<small>HTTP</small></div>
+    <div class="node ext"><div class="t">@flue/whatsapp</div><div class="d">Cloud API channel</div></div>
+    <div class="arr">⇄<small>webhook</small></div>
     <div class="node agent"><div class="t">MuseumAgent</div><div class="d">Flue DO · cheap LLM</div></div>
     <div class="arr">→<small>queries</small></div>
     <div class="node db"><div class="t">Turso DB</div></div>
@@ -208,13 +208,14 @@
 <p>Like homezero, the dream is <b>agent-followed prose</b> (a short instruction block), not a hard-coded function — the model does the synthesis. Profile, memory, and log live on the DO's own filesystem (per phone), so it's inherently per-user and private.</p>
 
 <h2><span class="n">08</span> WhatsApp wiring</h2>
-<p>The museum agent Worker is <b>fully standalone</b> (its own Worker + custom domain). The only touch to <code>Zero/bridge</code> is a thin <b>museum-intent route</b> — a few lines, its own PR in that repo:</p>
+<p>The museum agent Worker uses <b>Flue's official first-party WhatsApp channel</b> (<code>@flue/whatsapp</code> over the WhatsApp Business Cloud API) — all on Cloudflare, no local bridge. <code>flue()</code> auto-discovers <code>src/channels/whatsapp.ts</code> and mounts a verified webhook:</p>
 <ul>
-  <li>Inbound is a <b>location pin</b>, or starts with <code>/museum</code>, or reads as a museum/travel query → POST to the MuseumAgent Worker, reply via the bridge's existing <code>/send</code>.</li>
-  <li>Everything else falls through to homezero's advisor, unchanged.</li>
-  <li>A <b>phone allowlist</b> gates the museum route. Bearer-auth between bridge and Worker (the <code>AUTH_PASSWORD</code> pattern Flue already uses).</li>
+  <li><b>Inbound</b> (<code>GET/POST /channels/whatsapp/webhook</code>): the <code>@flue/whatsapp</code> package answers Meta's challenge and verifies the signed body, then a text/location message is <code>dispatch()</code>ed to the per-phone <code>MuseumAgent</code> DO (keyed by Meta's business-scoped user id).</li>
+  <li><b>Outbound</b>: dispatch is fire-and-forget — nothing reads the agent's stream — so the agent <b>replies by calling a bound <code>post_whatsapp_message</code> tool</b> (project-owned <code>@kapso/whatsapp-cloud-api</code> client; trusted code binds the destination, the model picks only the text).</li>
+  <li><b>Proactive</b>: an auth-gated <code>POST /intro</code> sends the pre-approved <code>museum_bot_intro</code> Meta template — the only way to message someone who hasn't texted within the 24h window.</li>
+  <li>All app routes (<code>/ask</code>, <code>/intro</code>, agent route) are gated by <code>AUTH_PASSWORD</code> (<code>checkKey</code>: Bearer or <code>?key=</code>).</li>
 </ul>
-<div class="callout info"><b>Same number, "different channel" = different routing.</b> WhatsApp has no real channel concept — one number is one account — so intent-routing on the existing bridge is the clean way to add a second bot without a second number. (For the public product later: a dedicated WhatsApp Business / Cloud API number replaces this front door.)</div>
+<div class="callout info"><b>WhatsApp <i>does</i> have a first-class channel — in Flue.</b> <code>@flue/whatsapp</code> is the native, serverless way: verified Cloud-API webhook in, project-owned Graph client out, running on the same Worker as the agent. The earlier "reuse the Baileys bridge" idea was a Mac-tethered hack and is dropped. To go live you need a Meta WhatsApp Business number + tokens; the free Cloud-API <i>test number</i> (with verified test recipients) unblocks a demo without business verification. See <code>specs/m4all-deploy-runbook.html</code>.</div>
 
 <h2><span class="n">09</span> The experience</h2>
 <div class="phone">
@@ -227,7 +228,7 @@
 <h2><span class="n">10</span> Build order</h2>
 <div class="phase"><div class="num">1</div><div class="body"><h4>Data → Turso <span class="pill ok">no external deps</span></h4><p>Ingestion script, schema, diff logic. Verify all 1,739 rows land locally. Independently useful.</p></div></div>
 <div class="phase"><div class="num">2</div><div class="body"><h4>Agent over Turso</h4><p>Flue Worker + MuseumAgent DO + <code>find_nearby</code> / <code>find_along_route</code> / <code>search</code> / <code>museum_details</code>. Model via env (default Gemini Flash). Test via <code>curl</code>: post a lat/lon, get museums. Quick model bake-off here.</p></div></div>
-<div class="phase"><div class="num">3</div><div class="body"><h4>WhatsApp end-to-end</h4><p>Add the bridge museum-intent route. Real location pin on the real number → real reply. The "it works" moment.</p></div></div>
+<div class="phase"><div class="num">3</div><div class="body"><h4>WhatsApp end-to-end</h4><p>Native <code>@flue/whatsapp</code> channel + agent outbound (<code>post_whatsapp_message</code>) + proactive <code>/intro</code> template. Deploy, wire the Meta webhook, real text on the real number → real reply. The "it works" moment.</p></div></div>
 <div class="phase"><div class="num">4</div><div class="body"><h4>Dream cycle / preferences</h4><p>Conversation log + <code>PROFILE.md</code> in the DO, the dream instruction block, the cron tick. Ranking + highlights feed back in.</p></div></div>
 <div class="phase"><div class="num opt">5</div><div class="body"><h4>Enrichment <span class="pill opt">fast-follow</span></h4><p>Places caching at ingest — category, hours, rating, photos. Needs a Google key. Layered on after the bot already works.</p></div></div>
 <div class="phase"><div class="num">6</div><div class="body"><h4>Weekly cron refresh</h4><p>Promote the ingest script to a scheduled Worker. Set-and-forget freshness.</p></div></div>
@@ -240,7 +241,7 @@
   <tr><td>Dream-cycle pattern</td><td><span class="pill ok">have it</span></td><td><code>Zero/cells/advisor/RUNBOOK.md</code> §8b + <code>HEARTBEAT.md</code> — mirror</td></tr>
   <tr><td>Turso account</td><td><span class="pill ok">have it</span></td><td>Org <code>peteknowsai</code>. Need: install <code>turso</code> CLI + one-time <code>turso auth login</code>, then create a <code>museums4all</code> DB</td></tr>
   <tr><td>Model provider key</td><td><span class="pill todo">need</span></td><td><code>GEMINI_API_KEY</code> (default) and/or <code>OPENAI_API_KEY</code> as Worker secrets — whichever models we benchmark</td></tr>
-  <tr><td>Bridge URL + auth</td><td><span class="pill todo">need</span></td><td>The <code>Zero/bridge</code> endpoint + bearer token to wire the route</td></tr>
+  <tr><td>WhatsApp Business Cloud API</td><td><span class="pill todo">need</span></td><td>Meta app + number (test number OK to start): <code>WHATSAPP_APP_SECRET</code> / <code>VERIFY_TOKEN</code> / <code>ACCESS_TOKEN</code> / <code>PHONE_NUMBER_ID</code>, webhook → <code>/channels/whatsapp/webhook</code>, submit <code>museum_bot_intro</code> template. See deploy runbook.</td></tr>
   <tr><td>Google Places key</td><td><span class="pill todo">fast-follow only</span></td><td>Not in the repo. Provision fresh, or fetch from the live <code>delta-market</code> cell. <b>Not a blocker</b> for phases 1–3.</td></tr>
 </table>
 
