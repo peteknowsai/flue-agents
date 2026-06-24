@@ -38,7 +38,7 @@ export default createAgent(async (ctx) => {
   // phone) — in that case we simply don't bind the WhatsApp reply tool.
   let waTools: ToolDefinition[] = [];
   try {
-    const wa = await import('../channels/whatsapp');
+    const wa = await import('../channels/telnyx');
     const conversationRef = wa.channel.parseConversationKey(phone);
     waTools = [wa.postMessage(conversationRef)];
   } catch {

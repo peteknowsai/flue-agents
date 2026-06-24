@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp Across All My Apps — Setup & Architecture</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --panel2:#1c2230; --ink:#e6edf3; --muted:#9aa7b4;
+    --line:#2a313c; --accent:#25d366; --accent2:#34b7f1; --warn:#f0a35e; --danger:#f97583;
+    --ok:#3fb950; --chip:#222b3a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+  .wrap{max-width:920px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  h2{font-size:21px;margin:42px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:16px;margin:24px 0 8px;color:var(--accent2)}
+  p{margin:10px 0}
+  .sub{color:var(--muted);margin:0 0 24px;font-size:15px}
+  code{background:#11151c;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfe6ff}
+  .tldr{background:linear-gradient(135deg,#10241a,#0f1b24);border:1px solid #214a36;border-radius:12px;padding:20px 22px;margin:8px 0 8px}
+  .tldr b{color:var(--accent)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:680px){.grid2{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+  .card h4{margin:0 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 9px;border-radius:999px;vertical-align:middle}
+  .b-once{background:#3a2a12;color:var(--warn);border:1px solid #5c4222}
+  .b-auto{background:#10261a;color:var(--accent);border:1px solid #1f5236}
+  .b-done{background:#10261a;color:var(--ok);border:1px solid #1f5236}
+  .b-now{background:#0f2533;color:var(--accent2);border:1px solid #1d4a63}
+  /* architecture diagram */
+  .diag{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;margin:14px 0}
+  .node{border-radius:9px;padding:10px 14px;margin:0}
+  .biz{background:#13202c;border:1px solid #1d4a63}
+  .waba{background:#10241a;border:1px solid #1f5236;margin:12px 0 0 26px}
+  .numrow{display:flex;align-items:center;gap:10px;margin:10px 0 0 52px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:14px}
+  .numrow .pn{font:13px ui-monospace,monospace;color:#cfe6ff;white-space:nowrap}
+  .numrow .arrow{color:var(--muted)}
+  .numrow .app{color:var(--accent)}
+  .small{font-size:13px;color:var(--muted)}
+  ol.steps{counter-reset:s;list-style:none;padding:0;margin:14px 0}
+  ol.steps>li{counter-increment:s;position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px 14px 56px;margin:10px 0}
+  ol.steps>li::before{content:counter(s);position:absolute;left:14px;top:13px;width:28px;height:28px;border-radius:50%;background:var(--chip);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:var(--accent2)}
+  ol.steps>li.here{border-color:var(--accent2);box-shadow:0 0 0 1px var(--accent2)}
+  ol.steps>li.here::before{background:var(--accent2);color:#04121b;border-color:var(--accent2)}
+  .youhere{display:inline-block;background:var(--accent2);color:#04121b;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;margin-left:8px;letter-spacing:.04em}
+  .callout{border-left:3px solid var(--warn);background:#1d160c;border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0}
+  .callout.danger{border-color:var(--danger);background:#22121580}
+  .callout.ok{border-color:var(--ok);background:#0f1f15}
+  .callout b{color:var(--warn)}
+  .callout.danger b{color:var(--danger)}
+  .callout.ok b{color:var(--ok)}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  td code{font-size:12px}
+  .kv{font:13px ui-monospace,monospace}
+  .pending{color:var(--warn);font-style:italic}
+  hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+  .foot{color:var(--muted);font-size:13px;margin-top:40px}
+  .pill{display:inline-block;background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font:12px ui-monospace,monospace;color:#cfe6ff;margin:2px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>WhatsApp Across All My Apps</h1>
+  <p class="sub">One WhatsApp Business Account · Telnyx as BSP · one number per app · fully scriptable from Claude Code</p>
+
+  <div class="tldr">
+    <p style="margin-top:0"><b>The plain-English version.</b> You set up WhatsApp <b>once</b> — link one Meta Business + one WhatsApp Business Account (WABA) to Telnyx, and verify the business. After that, giving <i>any</i> future app its own WhatsApp number is a <b>single Claude Code command</b>: buy a number → register it under that one WABA → name it → wire its webhook. No more clicking through Meta's dashboard each time.</p>
+    <p style="margin-bottom:0">The museum bot is just the first tenant. The work we do now becomes the reusable machine for everything after.</p>
+  </div>
+
+  <h2>How it fits together</h2>
+  <p>One verified Meta Business holds one WABA (the umbrella). Each app gets its own phone number under that WABA — its own identity, display name, and webhook — but they all share the same verification and the same Telnyx API key.</p>
+
+  <div class="diag">
+    <div class="node biz"><b>Meta Business — “PKAI”</b> <span class="badge b-once">verify once</span><br><span class="small">business_id 1561824855465997 · Business Verification covers everything below it</span></div>
+    <div class="node waba"><b>WABA — “Cells Apps” (umbrella)</b> <span class="badge b-once">create once</span><br><span class="small">Telnyx holds BSP / solution-partner permission → this is what makes the rest API-driven</span>
+      <div class="numrow"><span class="pn">+1 970-408-5738</span><span class="arrow">→</span><span>“Museums for All”</span><span class="arrow">→</span><span class="app">museum worker</span><span class="badge b-done">number ready</span></div>
+      <div class="numrow"><span class="pn">+1 ___-___-____</span><span class="arrow">→</span><span>“App 2”</span><span class="arrow">→</span><span class="app">app-2 worker</span><span class="badge b-auto">1 command</span></div>
+      <div class="numrow"><span class="pn">+1 ___-___-____</span><span class="arrow">→</span><span>“App 3”</span><span class="arrow">→</span><span class="app">app-3 worker</span><span class="badge b-auto">1 command</span></div>
+    </div>
+  </div>
+  <p class="small"><span class="badge b-once">once</span> = manual, you, one time &nbsp;·&nbsp; <span class="badge b-auto">auto</span> = scripted in Claude Code &nbsp;·&nbsp; <span class="badge b-done">done</span> = already set up today</p>
+
+  <div class="callout danger">
+    <b>Don’t share one number across apps.</b> A phone number is a single inbox, one brand name, one webhook. Two bots on one number means content-routing hell and a confusing identity for users. “One WABA” = shared umbrella, <i>not</i> shared number. One number per app.
+  </div>
+
+  <h2>Part 1 — The one-time setup <span class="badge b-once">manual · you · once</span></h2>
+  <p>This is what you’re doing right now. Do it carefully once; you never repeat it.</p>
+
+  <ol class="steps">
+    <li><b>Telnyx billing.</b> Account → Billing: confirm a payment method is on file. WhatsApp onboarding wants one; your $10 prepaid credit may or may not satisfy it. If a later step complains, this is why.</li>
+    <li><b>Open Embedded Signup.</b> In <code>portal.telnyx.com</code>, go to <b>Messaging → WhatsApp</b> (or a top-level “WhatsApp” item) → <b>Connect / Add WhatsApp Business Account</b>. This launches Meta’s signup popup.</li>
+    <li class="here"><b>Authenticate to Meta &amp; create the WABA.</b> <span class="youhere">YOU ARE HERE</span>
+      <br>Log into your <b>Meta Business (PKAI)</b> → grant Telnyx the WhatsApp permissions → <b>create a new WhatsApp Business Account</b>.
+      <div class="callout" style="margin:10px 0 0"><b>Name the WABA generically</b> — e.g. <code>Cells Apps</code> or your business name. This is the shared umbrella for <i>all</i> apps, not just the museum bot. (The app-specific name comes next, on the number.)</div>
+    </li>
+    <li><b>Attach the number + set its display name.</b> Select <code>+1 970-408-5738</code> in Telnyx’s picker. Set the <b>display name</b> recipients will see to <b>Museums&nbsp;for&nbsp;All</b> — this is the per-app, public-facing name. Complete verification (the number’s already yours on Telnyx, so this just confirms ownership).</li>
+    <li><b>Business Verification.</b> Kick off Meta Business Verification on the PKAI business if it isn’t done. It’s the slow part (days, Meta-side, document-based) but you do it <b>once</b> and it covers every number you ever add. You can message in a limited tier while it’s pending.</li>
+  </ol>
+
+  <div class="callout">
+    <b>If the number gets rejected</b> in Meta’s picker — tell me immediately. That’s the one external risk: the number clearing Meta’s carrier validation as a WhatsApp sender. Telnyx DIDs normally pass (that’s the whole point of going BSP), but if not, we swap numbers.
+  </div>
+
+  <h2>Part 2 — Per-app onboarding <span class="badge b-auto">automated · Claude Code · forever</span></h2>
+  <p>Once Part 1 is done, every future app is one command. The plan:</p>
+  <pre style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow:auto;font:13px ui-monospace,monospace;color:#cfe6ff;margin:14px 0">provision-whatsapp &lt;app-name&gt; &lt;area-code&gt;</pre>
+  <p>…which runs, all via API:</p>
+  <table>
+    <tr><th>Step</th><th>How &nbsp;(Graph v25.0 &middot; <code>whatsapp_business_management</code>)</th></tr>
+    <tr><td>Buy a number</td><td><code>POST /v2/number_orders</code> (Telnyx)</td></tr>
+    <tr><td>Assign messaging profile</td><td><code>PATCH /v2/phone_numbers/{id}/messaging</code></td></tr>
+    <tr><td>Add number to the shared WABA</td><td><code>POST /{WABA_ID}/phone_numbers</code> &mdash; optional <code>preverified_id</code> (BSP fast-path) can skip the code round-trip</td></tr>
+    <tr><td>Request + verify the code</td><td><code>POST /{PHONE_ID}/request_code</code> (SMS&middot;VOICE&middot;IVR) &rarr; <code>POST /{PHONE_ID}/verify_code</code> &mdash; capture the code via Telnyx inbound webhook (or skipped if pre-verified)</td></tr>
+    <tr><td>Register the sender</td><td><code>POST /{PHONE_ID}/register</code> &mdash; <code>messaging_product=whatsapp</code> + a 6-digit two-step PIN &rarr; <code>{success:true}</code></td></tr>
+    <tr><td>Set the display name</td><td><code>POST /{PHONE_ID}?new_display_name=...</code> &rarr; read <code>name_status</code> &mdash; API-only, no dashboard</td></tr>
+    <tr><td>Point webhook at the app's worker</td><td>per messaging-profile / per-number webhook URL</td></tr>
+  </table>
+  <p class="small">Capacity is a non-issue: up to <b>20 WABAs</b> per Meta business, plenty of numbers per WABA, messaging-tier ladder 250 &rarr; 2,000 &rarr; 10,000 &rarr; 100,000 &rarr; unlimited. One umbrella WABA holds all your apps comfortably.</p>
+  <div class="callout ok">
+    <b>Linchpin CONFIRMED &#10003;</b> Meta&rsquo;s solution-provider docs say it outright: a BSP can <i>&ldquo;perform all 4 steps repeatedly to register business phone numbers in bulk&rdquo;</i> &mdash; adding number #2&hellip;N to the existing WABA is <b>pure API, no repeat OAuth</b>, authorized by Telnyx&rsquo;s System User token with Advanced Access to <code>whatsapp_business_management</code>. The only non-trivial bit is capturing the verification code via Telnyx&rsquo;s inbound webhook &mdash; and even <i>that</i> disappears if Telnyx pre-verifies its DIDs (the <code>preverified_id</code> path). <b>One question for Telnyx support:</b> do your numbers ship with a <code>preverified_id</code>? If yes, registration is 100% headless.
+  </div>
+
+  <h2>The two reusable pieces I’ll build</h2>
+  <div class="grid2">
+    <div class="card">
+      <h4>1 · Telnyx WhatsApp channel</h4>
+      <p style="margin:0">A drop-in module any Cloudflare/Flue worker imports. Handles inbound (Ed25519 verify → parse → dispatch to the agent) and outbound (text + template) through Telnyx’s API. Configured purely by env: <span class="pill">TELNYX_API_KEY</span> <span class="pill">TELNYX_PUBLIC_KEY</span> <span class="pill">FROM_NUMBER</span>. We write it for the museum bot, then generalize.</p>
+    </div>
+    <div class="card">
+      <h4>2 · <code>provision-whatsapp</code> skill</h4>
+      <p style="margin:0">A Claude Code skill that runs the buy → register → name → webhook flow above and hands back the IDs. Your next app gets WhatsApp in one command, no dashboard.</p>
+    </div>
+  </div>
+
+  <h2>Current status</h2>
+  <table>
+    <tr><th>Thing</th><th>State</th></tr>
+    <tr><td>Telnyx number</td><td><span class="kv">+1 970-408-5738</span> · id <span class="kv">2989506266902038508</span> · <span class="badge b-done">active</span></td></tr>
+    <tr><td>Messaging profile</td><td>“Museums for All” · <span class="kv">40019efa-b457-4512-87d0-ebb612e20054</span> · US whitelisted · assigned to the number</td></tr>
+    <tr><td>Telnyx account</td><td>$10 credit · API key working <span class="badge b-once">rotate the key — it was pasted in chat</span></td></tr>
+    <tr><td>Meta Business</td><td>PKAI portfolio · <span class="kv">1561824855465997</span> · verification status TBD</td></tr>
+    <tr><td>Embedded Signup → WABA</td><td><span class="badge b-now">in progress — you’re doing this now</span></td></tr>
+    <tr><td>Channel rewrite (Telnyx API)</td><td>queued — starts once the number is confirmed registered</td></tr>
+    <tr><td>Old Meta Cloud API path</td><td>permanent <code>museum-bot</code> token still exists but becomes moot on the Telnyx path</td></tr>
+  </table>
+
+  <h2>What I need back from you</h2>
+  <div class="callout ok">
+    After Embedded Signup completes: the <b>WABA ID</b> Meta/Telnyx shows, and confirmation the number registered OK. Then I (a) confirm the automation linchpin, (b) build the reusable Telnyx channel, (c) write the <code>provision-whatsapp</code> skill — and your <i>next</i> app is one command away.
+  </div>
+
+  <p class="foot">m4all · WhatsApp platform setup · generated 2026-06-24 · this file lives at <code>specs/whatsapp-platform-setup.html</code></p>
+
+</div>
+</body>
+</html>
