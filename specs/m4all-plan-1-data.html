@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan 1 — Data → Turso · Museums4All</title>
+<style>
+  :root{
+    --ink:#1a1d24;--muted:#5c6470;--line:#e3e6eb;--bg:#fbfcfd;--card:#fff;
+    --accent:#1f6feb;--accent-soft:#e8f0fe;--good:#1a7f4b;--good-soft:#e6f5ec;
+    --warn:#9a6700;--warn-soft:#fff4d6;--purple:#6f42c1;--purple-soft:#f1ebfb;
+    --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);line-height:1.55}
+  .wrap{max-width:940px;margin:0 auto;padding:46px 26px 110px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:20px;margin-bottom:28px}
+  .kicker{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  h1{font-size:38px;line-height:1.05;margin:.16em 0 .1em;letter-spacing:-.02em}
+  .sub{font-size:18px;color:var(--muted);max-width:700px}
+  .meta{margin-top:12px;font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+  h2{font-size:24px;margin:46px 0 8px;letter-spacing:-.01em}
+  h3{font-size:17px;margin:22px 0 6px}
+  p{margin:9px 0}
+  code{font-family:var(--mono);font-size:.86em;background:#f4f6f9;padding:1.5px 6px;border-radius:5px}
+  pre.code{background:#0f1419;color:#e6edf3;border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:12.5px;line-height:1.5;font-family:var(--mono);white-space:pre;margin:10px 0;tab-size:2}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px;background:var(--card)}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f0f3f7;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  td code{font-size:.84em}
+  .lede{font-size:17px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:18px 22px;margin:22px 0}
+  .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 9px;border-radius:20px;vertical-align:middle}
+  .pill.ok{background:var(--good-soft);color:var(--good)}
+  .pill.todo{background:var(--warn-soft);color:var(--warn)}
+  .pill.next{background:#eef0f3;color:var(--muted)}
+  .pill.tdd{background:var(--purple-soft);color:var(--purple)}
+  ul,ol{margin:8px 0;padding-left:22px}li{margin:4px 0}
+  .callout{border-radius:10px;padding:13px 17px;margin:14px 0;font-size:14px}
+  .callout.warn{background:var(--warn-soft);border:1px solid #f0d98a}
+  .callout.info{background:var(--accent-soft);border:1px solid #c5dafc}
+  .task{border:1px solid var(--line);border-radius:13px;padding:4px 22px 18px;margin:22px 0;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.03)}
+  .task>h3:first-child{font-size:19px;margin-top:16px}
+  .files{font-size:13px;background:#f7f9fb;border-radius:8px;padding:10px 14px;margin:10px 0;font-family:var(--mono)}
+  .files b{font-family:-apple-system,sans-serif}
+  .step{margin:12px 0;padding-left:30px;position:relative}
+  .step::before{content:"";position:absolute;left:0;top:3px;width:17px;height:17px;border:2px solid var(--accent);border-radius:4px}
+  .step .lbl{font-weight:700}
+  .roadmap{display:flex;gap:12px;margin:18px 0;flex-wrap:wrap}
+  .ph{flex:1;min-width:200px;border:1px solid var(--line);border-radius:11px;padding:14px 16px;background:var(--card)}
+  .ph.active{border-color:var(--accent);background:var(--accent-soft)}
+  .ph h4{margin:0 0 4px;font-size:15px}.ph p{font-size:13px;color:var(--muted);margin:3px 0}
+  footer{margin-top:54px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">Implementation Plan · 1 of 3</div>
+  <h1>Plan 1 — Data → Turso</h1>
+  <div class="sub">Pull all 1,739 Museums-for-All museums from the site's GeoJSON export into a local Turso database, with a diff-aware loader you can re-run weekly. Self-contained, hosting-agnostic, independently testable.</div>
+  <div class="meta">specs/m4all-plan-1-data.html · 2026-06-23 · drives: superpowers:subagent-driven-development</div>
+</header>
+
+<div class="callout info"><b>For agentic workers:</b> Implement task-by-task via <code>superpowers:subagent-driven-development</code> (recommended) or <code>superpowers:executing-plans</code>. Each task is TDD: write the failing test → see it fail → minimal implementation → see it pass → commit. The checkbox squares are tracking boxes.</div>
+
+<div class="lede">
+  <b>Goal:</b> A <code>ingest/</code> TypeScript package that fetches <code>museums4all.org/mmp/export/geojson/1/</code>, normalizes each feature into a clean record, and upserts into a Turso <code>museums</code> table with insert/change/soft-delete diffing — verified by loading all 1,739 rows.
+</div>
+
+<h2>Where this sits</h2>
+<div class="roadmap">
+  <div class="ph active"><h4>① Data → Turso</h4><p><b>This plan.</b> Ingestion, schema, diff. 1,739 rows local.</p></div>
+  <div class="ph"><h4>② Agent</h4><p>Next plan. Flue Worker + Gemini + tools over Turso + <code>/ask</code> facade.</p></div>
+  <div class="ph"><h4>③ WhatsApp</h4><p>Next plan. Bridge location branch + museum route → <code>/ask</code>.</p></div>
+</div>
+
+<h2>Architecture</h2>
+<p>A small Node/TS package (run with <code>tsx</code>, tested with <code>vitest</code>). Pure functions for normalization and diffing take an injected libSQL <code>Client</code> so tests run against an in-memory database — the exact pattern homezero's Flue market store uses. The only env-touching code is the runner's client construction. No Cloudflare, no agent, no network except the one GeoJSON fetch.</p>
+
+<h2>File structure</h2>
+<table>
+<tr><th>File</th><th>Responsibility</th></tr>
+<tr><td><code>ingest/package.json</code></td><td>Deps: <code>@libsql/client</code>, <code>tsx</code>, <code>vitest</code>, <code>typescript</code>. Scripts: <code>test</code>, <code>ingest</code>.</td></tr>
+<tr><td><code>ingest/src/schema.ts</code></td><td><code>ensureSchema(c)</code> — creates the <code>museums</code> + <code>ingest_runs</code> tables + lat/lon indexes. Idempotent.</td></tr>
+<tr><td><code>ingest/src/normalize.ts</code></td><td>Pure parsing: <code>normalizeFeature</code>, <code>parseAddress</code>, <code>extractWebsite</code>, <code>extractPhone</code>. No I/O.</td></tr>
+<tr><td><code>ingest/src/store.ts</code></td><td><code>upsertAll(c, records, now)</code> — diff + insert/update/soft-delete. Plus <code>countActive</code>, <code>getById</code> for tests.</td></tr>
+<tr><td><code>ingest/src/ingest.ts</code></td><td>The runner: fetch GeoJSON → normalize → <code>upsertAll</code> → log + record an <code>ingest_runs</code> row.</td></tr>
+<tr><td><code>ingest/test/*.test.ts</code></td><td>vitest specs, in-memory libSQL, real fixtures from the live data.</td></tr>
+</table>
+
+<h2>Global Constraints</h2>
+<ul>
+  <li><b>libSQL injected-Client pattern:</b> every store/schema fn takes <code>c: Client</code> as its first arg. Only <code>ingest.ts</code> constructs a real client (from env). Tests pass <code>createClient({ url: ":memory:" })</code>.</li>
+  <li><b>Source of truth:</b> <code>https://museums4all.org/mmp/export/geojson/1/</code> — a GeoJSON <code>FeatureCollection</code>, ~1,739 Point features.</li>
+  <li><b>Coordinates are the reliable geo key</b> (always present). Address components are best-effort — always store <code>raw_address</code>; never fail a record for an unparseable address.</li>
+  <li><b>Soft-delete only:</b> a museum that disappears gets <code>removed_at</code> set; rows are never hard-deleted.</li>
+  <li><b>Turso:</b> dedicated DB <code>museums4all</code> on the existing <code>peteknowsai</code> org. Env vars <code>TURSO_DATABASE_URL</code>, <code>TURSO_AUTH_TOKEN</code>.</li>
+  <li><b>Node ≥ 20</b> (built-in <code>fetch</code>, <code>node:crypto</code>).</li>
+</ul>
+
+<!-- ───────────────── TASK 0 ───────────────── -->
+<div class="task">
+<h3>Task 0 — Provision Turso + project scaffold <span class="pill todo">one-time setup</span></h3>
+<div class="files"><b>Create:</b> <code>ingest/package.json</code>, <code>ingest/tsconfig.json</code>, <code>ingest/vitest.config.ts</code>, <code>ingest/.env.example</code>, <code>ingest/.dev.vars</code> (gitignored)</div>
+<p>The one interactive step in this whole plan: Turso login is browser-based, so <b>Pete runs it</b> (suggest typing <code>! turso auth login</code> in the session). Everything else is scriptable.</p>
+
+<div class="step"><span class="lbl">Step 1 — Install the Turso CLI (if missing).</span>
+<pre class="code" data-src="t0-cli"></pre></div>
+
+<div class="step"><span class="lbl">Step 2 — Pete logs in + create the DB.</span> Run <code>! turso auth login</code> (Pete), then:
+<pre class="code" data-src="t0-db"></pre>
+Copy the printed URL + token into <code>ingest/.dev.vars</code> (and mirror the var names into <code>.env.example</code> with empty values).</div>
+
+<div class="step"><span class="lbl">Step 3 — Scaffold the package.</span>
+<pre class="code" data-src="t0-pkg"></pre></div>
+
+<div class="step"><span class="lbl">Step 4 — Commit.</span>
+<pre class="code" data-src="t0-commit"></pre></div>
+</div>
+
+<!-- ───────────────── TASK 1 ───────────────── -->
+<div class="task">
+<h3>Task 1 — Schema <span class="pill tdd">TDD</span></h3>
+<div class="files">
+<b>Create:</b> <code>ingest/src/schema.ts</code><br>
+<b>Test:</b> <code>ingest/test/schema.test.ts</code>
+</div>
+<p><b>Produces:</b> <code>ensureSchema(c: Client): Promise&lt;void&gt;</code> — creates <code>museums</code> + <code>ingest_runs</code> + indexes, idempotent.</p>
+
+<div class="step"><span class="lbl">Step 1 — Write the failing test.</span>
+<pre class="code" data-src="t1-test"></pre></div>
+
+<div class="step"><span class="lbl">Step 2 — Run it; expect FAIL</span> (<code>Cannot find module './../src/schema'</code>). <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 3 — Implement.</span>
+<pre class="code" data-src="t1-impl"></pre></div>
+
+<div class="step"><span class="lbl">Step 4 — Run; expect PASS.</span> <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 5 — Commit.</span> <code>git add -A &amp;&amp; git commit -m "feat(ingest): museums schema + indexes"</code></div>
+</div>
+
+<!-- ───────────────── TASK 2 ───────────────── -->
+<div class="task">
+<h3>Task 2 — Normalizer <span class="pill tdd">TDD</span></h3>
+<div class="files">
+<b>Create:</b> <code>ingest/src/normalize.ts</code><br>
+<b>Test:</b> <code>ingest/test/normalize.test.ts</code>
+</div>
+<p><b>Produces:</b> <code>MuseumRecord</code>, <code>RawFeature</code>, <code>normalizeFeature(f, hash)</code>, <code>parseAddress(s)</code>, <code>extractWebsite(popup)</code>, <code>extractPhone(popup)</code>. <b>Consumes:</b> nothing. Test fixtures are verbatim from the live feed (both address formats, both popup formats).</p>
+
+<div class="step"><span class="lbl">Step 1 — Write the failing tests</span> (real data shapes):
+<pre class="code" data-src="t2-test"></pre></div>
+
+<div class="step"><span class="lbl">Step 2 — Run; expect FAIL.</span> <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 3 — Implement.</span>
+<pre class="code" data-src="t2-impl"></pre></div>
+
+<div class="step"><span class="lbl">Step 4 — Run; expect PASS.</span> <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 5 — Commit.</span> <code>git add -A &amp;&amp; git commit -m "feat(ingest): GeoJSON feature normalizer"</code></div>
+</div>
+
+<!-- ───────────────── TASK 3 ───────────────── -->
+<div class="task">
+<h3>Task 3 — Diff upsert <span class="pill tdd">TDD</span></h3>
+<div class="files">
+<b>Create:</b> <code>ingest/src/store.ts</code><br>
+<b>Test:</b> <code>ingest/test/store.test.ts</code>
+</div>
+<p><b>Produces:</b> <code>DiffResult</code>, <code>upsertAll(c, records, now): Promise&lt;DiffResult&gt;</code>, <code>countActive(c)</code>, <code>getById(c, id)</code>. <b>Consumes:</b> <code>MuseumRecord</code> (Task 2), <code>ensureSchema</code> (Task 1).</p>
+
+<div class="step"><span class="lbl">Step 1 — Write the failing tests</span> (added / changed / soft-delete / idempotent first_seen):
+<pre class="code" data-src="t3-test"></pre></div>
+
+<div class="step"><span class="lbl">Step 2 — Run; expect FAIL.</span> <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 3 — Implement.</span>
+<pre class="code" data-src="t3-impl"></pre></div>
+
+<div class="step"><span class="lbl">Step 4 — Run; expect PASS.</span> <code>npm test</code></div>
+
+<div class="step"><span class="lbl">Step 5 — Commit.</span> <code>git add -A &amp;&amp; git commit -m "feat(ingest): diff-aware upsert with soft-delete"</code></div>
+</div>
+
+<!-- ───────────────── TASK 4 ───────────────── -->
+<div class="task">
+<h3>Task 4 — Runner + live verification <span class="pill ok">the payoff</span></h3>
+<div class="files">
+<b>Create:</b> <code>ingest/src/ingest.ts</code><br>
+<b>Verify:</b> against the real Turso DB (manual, gated on Task 0 creds)
+</div>
+<p><b>Consumes:</b> everything above. <b>Produces:</b> a runnable <code>npm run ingest</code> that loads all 1,739 museums and records an <code>ingest_runs</code> row.</p>
+
+<div class="step"><span class="lbl">Step 1 — Implement the runner.</span>
+<pre class="code" data-src="t4-impl"></pre></div>
+
+<div class="step"><span class="lbl">Step 2 — First run (live).</span> Loads env from <code>.dev.vars</code>:
+<pre class="code" data-src="t4-run"></pre>
+Expected: <code>ingest: +1739 ~0 -0 (total 1739)</code> (count may drift slightly as the program changes).</div>
+
+<div class="step"><span class="lbl">Step 3 — Verify the data landed.</span>
+<pre class="code" data-src="t4-verify"></pre>
+Expected: a count near 1,739, and the Arizona Science Center row with a real <code>lat/lon</code>, <code>website</code> <code>https://www.azscience.org/</code>, <code>phone</code> <code>602-716-2000</code>.</div>
+
+<div class="step"><span class="lbl">Step 4 — Re-run is a clean no-op (proves diffing).</span> Run <code>npm run ingest</code> again. Expected: <code>+0 ~0 -0</code> — idempotent.</div>
+
+<div class="step"><span class="lbl">Step 5 — Commit.</span> <code>git add -A &amp;&amp; git commit -m "feat(ingest): runner + verified 1739-row load"</code></div>
+</div>
+
+<h2>Done when</h2>
+<ul>
+  <li><code>npm test</code> green: schema, normalizer (both address/popup formats), diff (add/change/soft-delete/idempotent).</li>
+  <li><code>npm run ingest</code> loads ~1,739 rows into the live Turso DB; a second run reports <code>+0 ~0 -0</code>.</li>
+  <li>Spot-check row (Arizona Science Center) has correct coords, website, phone.</li>
+</ul>
+<p class="meta">Next: <b>Plan 2 — Agent</b> (Flue Worker, Gemini 3.5 Flash, <code>find_nearby</code>/<code>find_along_route</code>/<code>search</code>/<code>museum_details</code> over this Turso DB, synchronous <code>/ask</code> facade). The weekly cron that re-runs this ingest moves into Plan 2's Worker.</p>
+
+<footer>Museums4All · Plan 1 of 3 · derived from specs/m4all-agent-design.html</footer>
+</div>
+
+<!-- raw code blocks (literal text; copied into <pre> via textContent — no HTML escaping needed) -->
+<script type="text/plain" id="t0-cli">
+# macOS
+brew install tursodatabase/tap/turso
+turso --version
+</script>
+<script type="text/plain" id="t0-db">
+turso auth login                 # Pete runs this (opens browser)
+turso db create museums4all      # on the peteknowsai org
+turso db show museums4all --url  # -> libsql://museums4all-peteknowsai.aws-us-west-2.turso.io
+turso db tokens create museums4all   # -> the TURSO_AUTH_TOKEN
+</script>
+<script type="text/plain" id="t0-pkg">
+mkdir -p ingest/src ingest/test
+cat > ingest/package.json <<'JSON'
+{
+  "name": "m4all-ingest",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "ingest": "tsx --env-file=.dev.vars src/ingest.ts"
+  },
+  "dependencies": { "@libsql/client": "^0.17.4" },
+  "devDependencies": { "tsx": "^4.20.0", "typescript": "^5.8.0", "vitest": "^4.1.0" }
+}
+JSON
+cat > ingest/tsconfig.json <<'JSON'
+{ "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022"], "types": [], "strict": true, "skipLibCheck": true,
+    "esModuleInterop": true, "resolveJsonModule": true, "noEmit": true },
+  "include": ["src/**/*.ts", "test/**/*.ts"] }
+JSON
+printf 'TURSO_DATABASE_URL=\nTURSO_AUTH_TOKEN=\n' > ingest/.env.example
+cd ingest && npm install
+</script>
+<script type="text/plain" id="t0-commit">
+git add -A && git commit -m "chore(ingest): scaffold package + tsconfig"
+</script>
+
+<script type="text/plain" id="t1-test">
+// ingest/test/schema.test.ts
+import { describe, it, expect, beforeEach } from "vitest";
+import { createClient, type Client } from "@libsql/client";
+import { ensureSchema } from "../src/schema";
+
+describe("ensureSchema", () => {
+  let c: Client;
+  beforeEach(() => { c = createClient({ url: ":memory:" }); });
+
+  it("creates the museums table", async () => {
+    await ensureSchema(c);
+    const r = await c.execute(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='museums'");
+    expect(r.rows.length).toBe(1);
+  });
+
+  it("is idempotent (safe to run twice)", async () => {
+    await ensureSchema(c);
+    await ensureSchema(c); // must not throw
+    const r = await c.execute("SELECT count(*) AS n FROM museums");
+    expect(Number(r.rows[0].n)).toBe(0);
+  });
+});
+</script>
+<script type="text/plain" id="t1-impl">
+// ingest/src/schema.ts
+import type { Client } from "@libsql/client";
+
+export async function ensureSchema(c: Client): Promise<void> {
+  await c.execute(`CREATE TABLE IF NOT EXISTS museums (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL,
+    raw_address   TEXT,
+    street        TEXT,
+    city          TEXT,
+    county        TEXT,
+    state         TEXT,
+    zip           TEXT,
+    country       TEXT,
+    lat           REAL NOT NULL,
+    lon           REAL NOT NULL,
+    website       TEXT,
+    phone         TEXT,
+    place_id      TEXT,
+    category      TEXT,
+    rating        REAL,
+    ratings_count INTEGER,
+    hours_json    TEXT,
+    photo_ref     TEXT,
+    price_level   INTEGER,
+    enriched_at   TEXT,
+    source_hash   TEXT NOT NULL,
+    first_seen    TEXT NOT NULL,
+    last_seen     TEXT NOT NULL,
+    removed_at    TEXT
+  )`);
+  await c.execute("CREATE INDEX IF NOT EXISTS idx_museums_lat ON museums(lat)");
+  await c.execute("CREATE INDEX IF NOT EXISTS idx_museums_lon ON museums(lon)");
+  await c.execute(`CREATE TABLE IF NOT EXISTS ingest_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ran_at TEXT NOT NULL,
+    added INTEGER, changed INTEGER, removed INTEGER, total INTEGER
+  )`);
+}
+</script>
+
+<script type="text/plain" id="t2-test">
+// ingest/test/normalize.test.ts
+import { describe, it, expect } from "vitest";
+import {
+  normalizeFeature, parseAddress, extractWebsite, extractPhone, type RawFeature,
+} from "../src/normalize";
+
+const id = (s: string) => s; // identity "hash" for deterministic tests
+
+describe("extractWebsite", () => {
+  it("plain URL popup", () => {
+    expect(extractWebsite("<p>https://www.azscience.org/</p>"))
+      .toBe("https://www.azscience.org/");
+  });
+  it("href inside an embedded blockquote", () => {
+    expect(extractWebsite('<blockquote><p><a href="https://www.ideamuseum.org/">Home</a></p></blockquote>'))
+      .toBe("https://www.ideamuseum.org/");
+  });
+  it("null when no link", () => { expect(extractWebsite("<p>call us</p>")).toBeNull(); });
+});
+
+describe("extractPhone", () => {
+  it("pulls a US phone out of HTML", () => {
+    expect(extractPhone('<p><span data-sheets-root="1">602-716-2000</span></p>'))
+      .toBe("602-716-2000");
+  });
+  it("null when absent", () => { expect(extractPhone("<p>hello</p>")).toBeNull(); });
+});
+
+describe("parseAddress", () => {
+  it("full geocoded form -> components", () => {
+    const a = parseAddress(
+      "Arizona Science Center, 600, East Washington Street, Phoenix, Maricopa, Arizona, 85004, USA");
+    expect(a.city).toBe("Phoenix");
+    expect(a.state).toBe("Arizona");
+    expect(a.zip).toBe("85004");
+    expect(a.country).toBe("USA");
+  });
+  it("bare street -> street only, rest null", () => {
+    const a = parseAddress("53 N Macdonald");
+    expect(a.street).toBe("53 N Macdonald");
+    expect(a.city).toBeNull();
+    expect(a.zip).toBeNull();
+  });
+  it("undefined -> all null", () => {
+    expect(parseAddress(undefined).street).toBeNull();
+  });
+});
+
+describe("normalizeFeature", () => {
+  const feature: RawFeature = {
+    geometry: { type: "Point", coordinates: [-112.066639, 33.44867] },
+    properties: {
+      id: "1", name: "Arizona Science Center",
+      address: "Arizona Science Center, 600, East Washington Street, Phoenix, Maricopa, Arizona, 85004, USA",
+      popup: '<p>https://www.azscience.org/</p>\n<p><span data-sheets-root="1">602-716-2000</span></p>\n',
+    },
+  };
+  it("maps coordinates (lon,lat) -> lat,lon", () => {
+    const m = normalizeFeature(feature, id);
+    expect(m.lat).toBe(33.44867);
+    expect(m.lon).toBe(-112.066639);
+  });
+  it("captures name, website, phone, raw address, numeric id", () => {
+    const m = normalizeFeature(feature, id);
+    expect(m.id).toBe(1);
+    expect(m.name).toBe("Arizona Science Center");
+    expect(m.website).toBe("https://www.azscience.org/");
+    expect(m.phone).toBe("602-716-2000");
+    expect(m.rawAddress).toContain("Phoenix");
+    expect(m.city).toBe("Phoenix");
+  });
+  it("sourceHash changes when a tracked field changes", () => {
+    const a = normalizeFeature(feature, id);
+    const moved: RawFeature = { ...feature, geometry: { type: "Point", coordinates: [-112.1, 33.5] } };
+    const b = normalizeFeature(moved, id);
+    expect(a.sourceHash).not.toBe(b.sourceHash);
+  });
+});
+</script>
+<script type="text/plain" id="t2-impl">
+// ingest/src/normalize.ts
+export interface MuseumRecord {
+  id: number; name: string; rawAddress: string | null;
+  street: string | null; city: string | null; county: string | null;
+  state: string | null; zip: string | null; country: string | null;
+  lat: number; lon: number;
+  website: string | null; phone: string | null;
+  sourceHash: string;
+}
+
+export interface RawFeature {
+  geometry: { type: string; coordinates: [number, number] };
+  properties: { id: string; name: string; address?: string; popup?: string };
+}
+
+const HREF_RE = /href=["'](https?:\/\/[^"']+)["']/i;
+const URL_RE  = /https?:\/\/[^\s"'<>)]+/i;
+const PHONE_RE = /(\+?\d[\d().\-\s]{7,}\d)/;
+
+const trimUrl = (u: string) => u.replace(/[).,]+$/, "");
+
+export function extractWebsite(popup: string): string | null {
+  const href = popup.match(HREF_RE);
+  if (href) return trimUrl(href[1]);
+  const url = popup.match(URL_RE);
+  return url ? trimUrl(url[0]) : null;
+}
+
+export function extractPhone(popup: string): string | null {
+  const text = popup.replace(/<[^>]+>/g, " ");
+  const m = text.match(PHONE_RE);
+  return m ? m[1].trim() : null;
+}
+
+interface AddrParts {
+  street: string|null; city: string|null; county: string|null;
+  state: string|null; zip: string|null; country: string|null;
+}
+
+export function parseAddress(addr: string | undefined): AddrParts {
+  const empty: AddrParts = { street:null, city:null, county:null, state:null, zip:null, country:null };
+  if (!addr) return empty;
+  const parts = addr.split(",").map((s) => s.trim()).filter(Boolean);
+  // Geocoded form: >= 6 parts, second-to-last is a postal code.
+  if (parts.length >= 6 && /^\d{4,}$/.test(parts[parts.length - 2])) {
+    const n = parts.length;
+    return {
+      country: parts[n - 1] || null,
+      zip:     parts[n - 2] || null,
+      state:   parts[n - 3] || null,
+      county:  parts[n - 4] || null,
+      city:    parts[n - 5] || null,
+      street:  parts.slice(1, n - 5).join(", ") || null,
+    };
+  }
+  return { ...empty, street: addr };
+}
+
+export function normalizeFeature(f: RawFeature, hash: (s: string) => string): MuseumRecord {
+  const p = f.properties;
+  const [lon, lat] = f.geometry.coordinates;
+  const popup = p.popup ?? "";
+  const a = parseAddress(p.address);
+  const base = {
+    id: Number(p.id),
+    name: p.name,
+    rawAddress: p.address ?? null,
+    ...a,
+    lat, lon,
+    website: extractWebsite(popup),
+    phone: extractPhone(popup),
+  };
+  const sourceHash = hash(JSON.stringify(
+    [base.name, base.rawAddress, lat, lon, base.website, base.phone]));
+  return { ...base, sourceHash };
+}
+</script>
+
+<script type="text/plain" id="t3-test">
+// ingest/test/store.test.ts
+import { describe, it, expect, beforeEach } from "vitest";
+import { createClient, type Client } from "@libsql/client";
+import { ensureSchema } from "../src/schema";
+import { upsertAll, countActive, getById } from "../src/store";
+import type { MuseumRecord } from "../src/normalize";
+
+function rec(over: Partial<MuseumRecord> = {}): MuseumRecord {
+  return {
+    id: 1, name: "Arizona Science Center", rawAddress: "600 E Washington St",
+    street: "600 E Washington St", city: "Phoenix", county: "Maricopa",
+    state: "Arizona", zip: "85004", country: "USA",
+    lat: 33.44867, lon: -112.066639,
+    website: "https://www.azscience.org/", phone: "602-716-2000",
+    sourceHash: "h1", ...over,
+  };
+}
+
+describe("upsertAll", () => {
+  let c: Client;
+  beforeEach(async () => { c = createClient({ url: ":memory:" }); await ensureSchema(c); });
+
+  it("inserts new records", async () => {
+    const d = await upsertAll(c, [rec({ id: 1 }), rec({ id: 2 })], "2026-06-23T00:00:00Z");
+    expect(d.added).toBe(2);
+    expect(await countActive(c)).toBe(2);
+  });
+
+  it("counts a changed row as changed, not added", async () => {
+    await upsertAll(c, [rec({ id: 1, sourceHash: "h1" })], "2026-06-23T00:00:00Z");
+    const d = await upsertAll(c, [rec({ id: 1, sourceHash: "h2", phone: "555" })], "2026-06-24T00:00:00Z");
+    expect(d).toMatchObject({ added: 0, changed: 1, removed: 0 });
+    expect((await getById(c, 1))!.phone).toBe("555");
+  });
+
+  it("soft-deletes a vanished row", async () => {
+    await upsertAll(c, [rec({ id: 1 }), rec({ id: 2 })], "2026-06-23T00:00:00Z");
+    const d = await upsertAll(c, [rec({ id: 1 })], "2026-06-24T00:00:00Z");
+    expect(d.removed).toBe(1);
+    expect(await countActive(c)).toBe(1);          // id 2 hidden
+    const r = await c.execute("SELECT removed_at FROM museums WHERE id=2");
+    expect(r.rows[0].removed_at).toBe("2026-06-24T00:00:00Z");
+  });
+
+  it("preserves first_seen across re-runs", async () => {
+    await upsertAll(c, [rec({ id: 1 })], "2026-06-23T00:00:00Z");
+    await upsertAll(c, [rec({ id: 1, sourceHash: "h2" })], "2026-06-24T00:00:00Z");
+    const r = await c.execute("SELECT first_seen, last_seen FROM museums WHERE id=1");
+    expect(r.rows[0].first_seen).toBe("2026-06-23T00:00:00Z");
+    expect(r.rows[0].last_seen).toBe("2026-06-24T00:00:00Z");
+  });
+});
+</script>
+<script type="text/plain" id="t3-impl">
+// ingest/src/store.ts
+import type { Client } from "@libsql/client";
+import type { MuseumRecord } from "./normalize";
+
+export interface DiffResult { added: number; changed: number; removed: number; total: number; }
+
+const COLS = [
+  "id","name","raw_address","street","city","county","state","zip","country",
+  "lat","lon","website","phone",
+] as const;
+
+function values(m: MuseumRecord): (string|number|null)[] {
+  return [m.id, m.name, m.rawAddress, m.street, m.city, m.county, m.state, m.zip,
+    m.country, m.lat, m.lon, m.website, m.phone];
+}
+
+async function insert(c: Client, m: MuseumRecord, now: string): Promise<void> {
+  const cols = [...COLS, "source_hash", "first_seen", "last_seen"];
+  const ph = cols.map(() => "?").join(",");
+  await c.execute({
+    sql: `INSERT INTO museums(${cols.join(",")}) VALUES (${ph})`,
+    args: [...values(m), m.sourceHash, now, now],
+  });
+}
+
+async function update(c: Client, m: MuseumRecord, now: string): Promise<void> {
+  await c.execute({
+    sql: `UPDATE museums SET
+      name=?, raw_address=?, street=?, city=?, county=?, state=?, zip=?, country=?,
+      lat=?, lon=?, website=?, phone=?, source_hash=?, last_seen=?, removed_at=NULL
+      WHERE id=?`,
+    args: [m.name, m.rawAddress, m.street, m.city, m.county, m.state, m.zip, m.country,
+      m.lat, m.lon, m.website, m.phone, m.sourceHash, now, m.id],
+  });
+}
+
+async function touch(c: Client, id: number, now: string): Promise<void> {
+  await c.execute({ sql: "UPDATE museums SET last_seen=?, removed_at=NULL WHERE id=?", args: [now, id] });
+}
+
+export async function upsertAll(c: Client, records: MuseumRecord[], now: string): Promise<DiffResult> {
+  const existing = await c.execute("SELECT id, source_hash FROM museums WHERE removed_at IS NULL");
+  const have = new Map<number, string>();
+  for (const row of existing.rows) have.set(Number(row.id), String(row.source_hash));
+
+  const seen = new Set<number>();
+  let added = 0, changed = 0;
+  for (const m of records) {
+    seen.add(m.id);
+    const prev = have.get(m.id);
+    if (prev === undefined) { await insert(c, m, now); added++; }
+    else if (prev !== m.sourceHash) { await update(c, m, now); changed++; }
+    else { await touch(c, m.id, now); }
+  }
+
+  let removed = 0;
+  for (const id of have.keys()) {
+    if (!seen.has(id)) {
+      await c.execute({ sql: "UPDATE museums SET removed_at=? WHERE id=?", args: [now, id] });
+      removed++;
+    }
+  }
+  return { added, changed, removed, total: records.length };
+}
+
+export async function countActive(c: Client): Promise<number> {
+  const r = await c.execute("SELECT count(*) AS n FROM museums WHERE removed_at IS NULL");
+  return Number(r.rows[0].n);
+}
+
+export async function getById(c: Client, id: number): Promise<MuseumRecord | null> {
+  const r = await c.execute({ sql: "SELECT * FROM museums WHERE id=?", args: [id] });
+  return (r.rows[0] as unknown as MuseumRecord) ?? null;
+}
+</script>
+
+<script type="text/plain" id="t4-impl">
+// ingest/src/ingest.ts
+import { createClient } from "@libsql/client";
+import { createHash } from "node:crypto";
+import { ensureSchema } from "./schema";
+import { normalizeFeature, type RawFeature } from "./normalize";
+import { upsertAll } from "./store";
+
+const GEOJSON_URL = "https://museums4all.org/mmp/export/geojson/1/";
+const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
+
+async function main(): Promise<void> {
+  const url = process.env.TURSO_DATABASE_URL;
+  const authToken = process.env.TURSO_AUTH_TOKEN;
+  if (!url || !authToken) throw new Error("TURSO_DATABASE_URL / TURSO_AUTH_TOKEN required");
+
+  const c = createClient({ url, authToken });
+  await ensureSchema(c);
+
+  const res = await fetch(GEOJSON_URL);
+  if (!res.ok) throw new Error(`fetch failed: ${res.status}`);
+  const gj = (await res.json()) as { features: RawFeature[] };
+
+  const records = gj.features
+    .filter((f) => f.geometry?.type === "Point" && Array.isArray(f.geometry.coordinates))
+    .map((f) => normalizeFeature(f, sha1));
+
+  const now = new Date().toISOString();
+  const d = await upsertAll(c, records, now);
+  await c.execute({
+    sql: "INSERT INTO ingest_runs(ran_at, added, changed, removed, total) VALUES (?,?,?,?,?)",
+    args: [now, d.added, d.changed, d.removed, d.total],
+  });
+  console.log(`ingest: +${d.added} ~${d.changed} -${d.removed} (total ${d.total})`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
+</script>
+<script type="text/plain" id="t4-run">
+cd ingest && npm run ingest
+</script>
+<script type="text/plain" id="t4-verify">
+turso db shell museums4all "SELECT count(*) FROM museums WHERE removed_at IS NULL"
+turso db shell museums4all \
+  "SELECT name, lat, lon, website, phone FROM museums WHERE name LIKE 'Arizona Science%'"
+</script>
+
+<script>
+  document.querySelectorAll("pre.code").forEach((pre) => {
+    const src = document.getElementById(pre.dataset.src);
+    pre.textContent = src ? src.textContent.replace(/^\n/, "").replace(/\s+$/, "") : "(missing: " + pre.dataset.src + ")";
+  });
+</script>
+</body>
+</html>
