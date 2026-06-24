@@ -1,0 +1,37 @@
+{
+  "$schema": "https://workers.cloudflare.com/schema/wrangler.json",
+  "name": "m4all-agent",
+  "compatibility_date": "2026-05-18",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "FlueRegistry",
+        "FlueMuseumAgent"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "museum.cells.md",
+      "custom_domain": true
+    }
+  ],
+  "main": ".flue-vite/_entry.ts",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FLUE_MUSEUM_AGENT",
+        "class_name": "FlueMuseumAgent"
+      },
+      {
+        "name": "FLUE_REGISTRY",
+        "class_name": "FlueRegistry"
+      }
+    ]
+  }
+}

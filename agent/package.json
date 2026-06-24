@@ -2,9 +2,15 @@
   "name": "m4all-agent",
   "version": "1.0.0",
   "type": "module",
-  "scripts": { "test": "vitest run", "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "scripts": {
+    "test": "vitest run",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
   "dependencies": {
     "@flue/runtime": "^1.0.0-beta.2",
+    "@flue/whatsapp": "^1.0.0-beta.1",
+    "@kapso/whatsapp-cloud-api": "^0.2.1",
     "@libsql/client": "^0.17.4",
     "agents": "^0.16.2",
     "hono": "^4.12.27",

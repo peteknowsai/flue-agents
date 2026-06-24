@@ -13,5 +13,10 @@ declare namespace Cloudflare {
     TURSO_ORG: string;
     TURSO_GROUP: string;
     CELL_BASE_DB: string;
+    WHATSAPP_APP_SECRET: string;
+    WHATSAPP_VERIFY_TOKEN: string;
+    WHATSAPP_ACCESS_TOKEN: string;
+    WHATSAPP_PHONE_NUMBER_ID: string;
+    WHATSAPP_BUSINESS_ACCOUNT_ID?: string;
   }
 }
