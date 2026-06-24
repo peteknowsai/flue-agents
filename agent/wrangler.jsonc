@@ -1,0 +1,14 @@
+{
+  "$schema": "https://workers.cloudflare.com/schema/wrangler.json",
+  "name": "m4all-agent",
+  "compatibility_date": "2026-05-18",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  // Flue generates one DO class per agent file: src/agents/museum.ts -> FlueMuseumAgent.
+  // FlueRegistry is always present. NEVER edit a deployed migration tag; append a new one.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FlueRegistry", "FlueMuseumAgent"] }
+  ],
+  "routes": [{ "pattern": "museum.cells.md", "custom_domain": true }]
+  // secrets via `wrangler secret put`; vars (TURSO_ORG/GROUP/CELL_BASE_DB) can go in a [vars] block or secrets.
+}
