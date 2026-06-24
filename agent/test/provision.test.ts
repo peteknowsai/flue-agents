@@ -43,7 +43,7 @@ describe('getOrCreateAgentDb', () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ jwt: 'NEWTOK' }) });
     await getOrCreateAgentDb(waKey, deps(fetchImpl));
     const name = JSON.parse(fetchImpl.mock.calls[0][1].body).name;
-    expect(name.length).toBeLessThanOrEqual(64);
+    expect(name.length).toBeLessThanOrEqual(51);
     expect(name).toMatch(/^agent-[a-f0-9]{1,58}$/);
     // registry stays keyed on the EXACT full key, not the hashed db name (no cross-tenant collision)
     const row = await reg.execute({ sql: 'SELECT phone FROM agent_dbs WHERE phone=?', args: [waKey] });

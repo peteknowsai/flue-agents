@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildIntroTemplatePayload } from '../src/channels/intro';
+import { buildIntroTemplatePayload } from '../src/intro-template';
 
 describe('buildIntroTemplatePayload', () => {
   it('builds a WhatsApp template message with the name as body param {{1}}', () => {

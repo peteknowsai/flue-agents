@@ -21,7 +21,7 @@ import { defineTool, dispatch } from '@flue/runtime';
 import { WhatsAppClient, type SendMessageResponse } from '@kapso/whatsapp-cloud-api';
 import * as v from 'valibot';
 import museumAgent from '../agents/museum';
-import { buildIntroTemplatePayload } from './intro';
+import { buildIntroTemplatePayload } from '../intro-template';
 
 // Fail CLOSED, not crash. @flue/whatsapp throws InvalidWhatsAppInputError on an empty/undefined
 // secret at construction; since app.ts imports this module, a missing WhatsApp secret would take

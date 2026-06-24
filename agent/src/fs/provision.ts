@@ -16,7 +16,7 @@ export interface AgentDbRef { hostname: string; token: string; }
 async function dbName(phone: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(phone));
   const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return 'agent-' + hex.slice(0, 48);
+  return 'agent-' + hex.slice(0, 44);
 }
 
 export async function getOrCreateAgentDb(phone: string, deps: ProvisionDeps): Promise<AgentDbRef> {

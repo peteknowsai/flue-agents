@@ -15,32 +15,23 @@ function line(m: Museum & { miles?: number }): string {
   return `• ${m.name} — ${dist}${where}${contact ? ' · ' + contact : ''}\n  ${mapsDir(m.lat, m.lon, m.name)}`;
 }
 
-// The real @flue/runtime@1.0.0-beta.3 tool object exposes `run({ input })`, not `execute(args)`.
-// `MuseumTool` is that canonical ToolDefinition plus a thin `execute(args)` convenience adapter
-// (forwards to run({ input: args })) so callers/tests can invoke a tool with a plain args object.
-export type MuseumTool = ToolDefinition & {
-  execute(input: Record<string, unknown>): Promise<string>;
-};
+// Return the canonical @flue/runtime defineTool result UNCHANGED. Attaching an `execute` shim
+// makes the runtime reject the tool as a legacy-format definition (ToolLegacyDefinitionError),
+// so the tools must stay pure `{ name, description, input, run }` objects.
+export type MuseumTool = ToolDefinition;
 
-// Wrap defineTool's result so the input schema + handler use the real `input`/`run` surface,
-// then attach the `execute` adapter. `run` returns a string, which is a valid (no-output-schema) result.
 function tool<S extends v.GenericSchema<Record<string, unknown>, unknown>>(opts: {
   name: string;
   description: string;
   input: S;
   run(args: v.InferOutput<S>): Promise<string>;
 }): MuseumTool {
-  // defineTool returns a frozen ToolDefinition, so spread it into a fresh object and add `execute`.
-  const def = defineTool({
+  return defineTool({
     name: opts.name,
     description: opts.description,
     input: opts.input,
     run: (ctx) => opts.run(ctx.input as v.InferOutput<S>),
   });
-  return {
-    ...def,
-    execute: (input: Record<string, unknown>) => opts.run(input as v.InferOutput<S>),
-  } as unknown as MuseumTool;
 }
 
 export function makeMuseumTools(getClient: () => Promise<Client>): MuseumTool[] {
