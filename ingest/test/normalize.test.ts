@@ -23,6 +23,15 @@ describe("extractPhone", () => {
     expect(extractPhone('<p><span data-sheets-root="1">602-716-2000</span></p>'))
       .toBe("602-716-2000");
   });
+  it("does not glue a leading number across a newline", () => {
+    const phone = extractPhone("1329\n877-957-7447");
+    expect(phone).toBe("877-957-7447");
+    expect(phone).not.toContain("\n");
+    expect(phone).not.toContain("1329");
+  });
+  it("preserves a leading paren in the area code", () => {
+    expect(extractPhone("886 \n \n (904) 789-7447")).toBe("(904) 789-7447");
+  });
   it("null when absent", () => { expect(extractPhone("<p>hello</p>")).toBeNull(); });
 });
 
@@ -34,6 +43,21 @@ describe("parseAddress", () => {
     expect(a.state).toBe("Arizona");
     expect(a.zip).toBe("85004");
     expect(a.country).toBe("USA");
+  });
+  it("strips a venue-name prefix when parts[0] matches the name", () => {
+    const a = parseAddress(
+      "Arizona Science Center, 600, East Washington Street, Phoenix, Maricopa, Arizona, 85004, USA",
+      "Arizona Science Center");
+    expect(a.street).not.toMatch(/^Arizona Science Center/);
+    expect(a.city).toBe("Phoenix");
+  });
+  it("keeps parts[0] when it is the street, not the venue name", () => {
+    const a = parseAddress(
+      "8325 Travelair Street, Houston, Harris, Texas, 77061, USA",
+      "Buffalo Soldiers Museum");
+    expect(a.street).toBe("8325 Travelair Street");
+    expect(a.city).toBe("Houston");
+    expect(a.zip).toBe("77061");
   });
   it("bare street -> street only, rest null", () => {
     const a = parseAddress("53 N Macdonald");
