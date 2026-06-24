@@ -10,15 +10,11 @@ import { checkKey } from './auth';
 // Cloudflare AI Gateway (which holds the Google AI Studio key): set GOOGLE_BASE_URL to the gateway's
 // google-ai-studio OpenAI-compatible endpoint, and AI_GATEWAY_TOKEN if the gateway is authenticated.
 // zai (GLM 5.2) + openai (GPT-5.5) are registered too, so a bake-off is just a MUSEUM_MODEL env flip.
-const googleHeaders = env.AI_GATEWAY_TOKEN
-  ? { 'cf-aig-authorization': `Bearer ${env.AI_GATEWAY_TOKEN}` }
-  : undefined;
-registerProvider('google', {
-  api: 'openai-completions',
-  baseUrl: env.GOOGLE_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta/openai',
-  apiKey: env.GEMINI_API_KEY,
-  ...(googleHeaders ? { headers: googleHeaders } : {}),
-});
+// 'google' is a CATALOG provider -> resolves to Gemini's native google-generative-ai wire protocol,
+// which round-trips Gemini's required thought_signature on tool calls. (The openai-compat path does
+// NOT, and Google 400s the moment the agent uses a tool.) We just layer the API key on the catalog
+// endpoint. MUSEUM_MODEL = 'google/gemini-flash-latest'.
+registerProvider('google', { apiKey: env.GEMINI_API_KEY });
 registerProvider('zai', {
   api: 'openai-completions',
   baseUrl: 'https://api.z.ai/api/paas/v4',
