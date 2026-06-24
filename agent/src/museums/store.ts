@@ -44,6 +44,6 @@ export async function search(c: Client, q: string, limit = 5): Promise<Museum[]>
 }
 
 export async function getMuseum(c: Client, id: number): Promise<Museum | null> {
-  const res = await c.execute({ sql: `${SELECT} WHERE id = ?`, args: [id] });
+  const res = await c.execute({ sql: `${SELECT} WHERE id = ? AND removed_at IS NULL`, args: [id] });
   return (res.rows[0] as unknown as Museum) ?? null;
 }

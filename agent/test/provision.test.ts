@@ -34,4 +34,19 @@ describe('getOrCreateAgentDb', () => {
     const row = await reg.execute({ sql: `SELECT token FROM agent_dbs WHERE phone='+1999'`, args: [] });
     expect(row.rows[0].token).toBe('NEWTOK');
   });
+
+  it('cache miss: a long WhatsApp conversation key hashes to a Turso-legal db name', async () => {
+    const waKey =
+      'whatsapp:v1:business-account:102290129340398:phone-number:106540352242922:individual:user-id:16505551234';
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ database: { Hostname: 'agent-x-peteknowsai.turso.io' } }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ jwt: 'NEWTOK' }) });
+    await getOrCreateAgentDb(waKey, deps(fetchImpl));
+    const name = JSON.parse(fetchImpl.mock.calls[0][1].body).name;
+    expect(name.length).toBeLessThanOrEqual(64);
+    expect(name).toMatch(/^agent-[a-f0-9]{1,58}$/);
+    // registry stays keyed on the EXACT full key, not the hashed db name (no cross-tenant collision)
+    const row = await reg.execute({ sql: 'SELECT phone FROM agent_dbs WHERE phone=?', args: [waKey] });
+    expect(row.rows[0].phone).toBe(waKey);
+  });
 });

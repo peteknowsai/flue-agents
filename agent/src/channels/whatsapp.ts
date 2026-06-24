@@ -23,14 +23,18 @@ import * as v from 'valibot';
 import museumAgent from '../agents/museum';
 import { buildIntroTemplatePayload } from './intro';
 
+// Fail CLOSED, not crash. @flue/whatsapp throws InvalidWhatsAppInputError on an empty/undefined
+// secret at construction; since app.ts imports this module, a missing WhatsApp secret would take
+// down /health and /ask too. Coalesce each secret to a non-empty placeholder so the module always
+// loads — with a bogus secret, signature verification simply rejects inbound until the real one is set.
 export const client = new WhatsAppClient({
-  accessToken: env.WHATSAPP_ACCESS_TOKEN,
+  accessToken: env.WHATSAPP_ACCESS_TOKEN || 'unset',
   graphVersion: 'v25.0',
 });
 
 export const channel = createWhatsAppChannel({
-  appSecret: env.WHATSAPP_APP_SECRET,
-  verifyToken: env.WHATSAPP_VERIFY_TOKEN,
+  appSecret: env.WHATSAPP_APP_SECRET || 'unset',
+  verifyToken: env.WHATSAPP_VERIFY_TOKEN || 'unset',
 
   // Paths: GET (Meta challenge) + POST (signed delivery) /channels/whatsapp/webhook
   async webhook({ payload }) {
@@ -42,16 +46,47 @@ export const channel = createWhatsAppChannel({
         // Filtering authenticated deliveries by phone number is application policy.
         if (value.metadata.phone_number_id !== expectedPhoneNumberId) continue;
         for (const message of value.messages ?? []) {
-          if (message.type !== 'text' && message.type !== 'interactive') continue;
+          // Pre-extract CLEAN user text per type. @flue/runtime renders a dispatched `input`
+          // into the model turn via stableStringify(input) inside a <dispatch> signal tag — a
+          // plain string arrives as readable text; the raw webhook object would arrive as a JSON
+          // blob the model has to dig through. So we dispatch the extracted string, not the object.
+          const text = extractUserText(message);
+          if (!text) continue; // unsupported type or empty payload — nothing actionable to send
           await dispatch(museumAgent, {
             id: channel.conversationKey(conversationRef(entry.id, value, message)),
-            input: { type: `whatsapp.${message.type}`, messageId: message.id, message },
+            input: text,
           });
         }
       }
     }
   },
 });
+
+// Turn an inbound WhatsApp message into a clean user-text string the model can act on.
+// Returns '' for types we don't handle (so the caller skips dispatch).
+//   - text        → the typed body
+//   - location    → an actionable "I'm at <lat>,<lon>..." prompt (the "what's near me?" gesture)
+//   - interactive → the title of the tapped button / selected list row
+function extractUserText(message: WebhookMessage): string {
+  switch (message.type) {
+    case 'text':
+      return message.text.body.trim();
+    case 'location': {
+      const { latitude, longitude, name, address } = message.location;
+      const where = [name, address].filter(Boolean).join(', ');
+      const place = where ? ` (${where})` : '';
+      return `I'm at ${latitude},${longitude}${place}. What Museums for All spots are near me?`;
+    }
+    case 'interactive':
+      return (
+        message.interactive.button_reply?.title ??
+        message.interactive.list_reply?.title ??
+        ''
+      ).trim();
+    default:
+      return '';
+  }
+}
 
 // Derive stable identity from the business-scoped user id (from_user_id), which Meta
 // always supplies and is stable even when the sender phone number (`from`) is absent.

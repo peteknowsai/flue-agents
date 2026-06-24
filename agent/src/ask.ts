@@ -17,6 +17,11 @@ export function accumulateSse(body: string): string {
       continue;
     }
     for (const e of payload) {
+      // @flue/runtime's real terminal error: a run_end event with { isError, error }.
+      if (e?.type === 'run_end') {
+        if (e.isError) return `(agent error: ${e.error?.message ?? 'run failed'})`;
+        return out; // normal terminal
+      }
       if (e?.message?.errorMessage) return `(agent error: ${e.message.errorMessage})`;
       if (e?.type === 'text_delta') out += e.text ?? e.delta ?? '';
       if (e?.type === 'agent_end' || e?.type === 'idle') return out;
