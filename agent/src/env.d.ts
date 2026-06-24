@@ -3,6 +3,8 @@ declare namespace Cloudflare {
     GEMINI_API_KEY: string;
     ZAI_API_KEY?: string;
     OPENAI_API_KEY?: string;
+    GOOGLE_BASE_URL?: string;
+    AI_GATEWAY_TOKEN?: string;
     AUTH_PASSWORD: string;
     MUSEUM_MODEL?: string;
     MUSEUMS_DB_URL: string;
