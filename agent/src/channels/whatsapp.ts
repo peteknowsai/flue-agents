@@ -21,6 +21,7 @@ import { defineTool, dispatch } from '@flue/runtime';
 import { WhatsAppClient, type SendMessageResponse } from '@kapso/whatsapp-cloud-api';
 import * as v from 'valibot';
 import museumAgent from '../agents/museum';
+import { buildIntroTemplatePayload } from './intro';
 
 export const client = new WhatsAppClient({
   accessToken: env.WHATSAPP_ACCESS_TOKEN,
@@ -100,6 +101,21 @@ function sendTextMessage(ref: WhatsAppConversationRef, body: string): Promise<Se
     },
     responseType: 'json',
   });
+}
+
+// Proactively send the approved `museum_bot_intro` template — the only way WhatsApp permits a
+// business-initiated message outside the 24h customer-service window. Uses the confirmed low-level
+// client.request (the kapso high-level helpers don't model template sends in 0.2.1).
+export async function sendIntroTemplate(to: string, name: string): Promise<{ messageId: string | null }> {
+  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID;
+  const res = await client.request<{ messages?: { id: string }[] }>(
+    'POST',
+    `${phoneNumberId}/messages`,
+    // Cast: the builder returns a precise literal-typed struct; the SDK's `body` wants the looser
+    // Record<string, unknown> index signature. Same runtime JSON, just a structural-typing bridge.
+    { body: buildIntroTemplatePayload(to, name) as unknown as Record<string, unknown>, responseType: 'json' },
+  );
+  return { messageId: res.messages?.[0]?.id ?? null };
 }
 
 export function postMessage(ref: WhatsAppConversationRef) {

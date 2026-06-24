@@ -3,6 +3,8 @@ import { registerProvider } from '@flue/runtime';
 import { flue } from '@flue/runtime/routing';
 import { Hono } from 'hono';
 import { mountAsk } from './ask';
+import { sendIntroTemplate } from './channels/whatsapp';
+import { checkKey } from './auth';
 
 // Default = Gemini 3.5 Flash. baseUrl is env-overridable so the SAME build can run direct OR via the
 // Cloudflare AI Gateway (which holds the Google AI Studio key): set GOOGLE_BASE_URL to the gateway's
@@ -31,6 +33,22 @@ registerProvider('openai', {
 const app = new Hono();
 app.get('/health', (c) => c.json({ ok: true }));
 mountAsk(app);            // POST /ask facade (E6)
+
+// Auth-gated proactive outbound: send the museum_bot_intro template to someone who hasn't texted
+// first (WhatsApp requires an approved template for business-initiated messages).
+app.post('/intro', async (c) => {
+  const { env } = await import('cloudflare:workers');
+  if (!checkKey(c, (env as { AUTH_PASSWORD?: string }).AUTH_PASSWORD)) return c.json({ error: 'unauthorized' }, 401);
+  const { to, name } = await c.req.json<{ to: string; name?: string }>();
+  if (!to) return c.json({ error: 'to required' }, 400);
+  try {
+    const r = await sendIntroTemplate(to, name ?? 'there');
+    return c.json({ ok: true, messageId: r.messageId });
+  } catch (e) {
+    return c.json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+});
+
 app.route('/', flue());   // mounts /agents/museum/:phone (FlueMuseumAgent from E7)
 
 export default { fetch: app.fetch };
