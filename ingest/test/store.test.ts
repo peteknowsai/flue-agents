@@ -49,4 +49,23 @@ describe("upsertAll", () => {
     expect(r.rows[0].first_seen).toBe("2026-06-23T00:00:00Z");
     expect(r.rows[0].last_seen).toBe("2026-06-24T00:00:00Z");
   });
+
+  it("resurrects a soft-deleted row when it reappears", async () => {
+    await upsertAll(c, [rec({ id: 1 })], "2026-06-23T00:00:00Z");
+    await upsertAll(c, [], "2026-06-24T00:00:00Z");          // empty run soft-deletes id 1
+    expect(await countActive(c)).toBe(0);
+    const d = await upsertAll(c, [rec({ id: 1 })], "2026-06-25T00:00:00Z"); // re-add
+    expect(await countActive(c)).toBe(1);
+    const r = await c.execute("SELECT removed_at FROM museums WHERE id=1");
+    expect(r.rows[0].removed_at).toBeNull();
+    expect(d.removed).toBe(0);
+  });
+
+  it("getById returns a camelCase MuseumRecord, not the raw row", async () => {
+    await upsertAll(c, [rec({ id: 1, rawAddress: "600 E Washington St", sourceHash: "h1" })],
+      "2026-06-23T00:00:00Z");
+    const got = (await getById(c, 1))!;
+    expect(got.sourceHash).toBe("h1");
+    expect(got.rawAddress).toBe("600 E Washington St");
+  });
 });
