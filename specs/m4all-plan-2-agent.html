@@ -55,7 +55,7 @@
 
 <div class="callout info"><b>For agentic workers:</b> implement task-by-task via <code>superpowers:subagent-driven-development</code>. Each task is TDD where testable. The novel/risky tasks (Turso-backed fs, provisioning, SSE facade) carry a <span class="pill risk">risk</span> tag and a spike step — validate the seam before building on it.</div>
 
-<div class="lede"><b>Goal:</b> deploy <code>agent/</code> — a Flue Worker on Cloudflare. A WhatsApp location pin (or museum query) routes through the existing <code>Zero/bridge</code> to the Worker's <code>/ask</code> endpoint, a per-phone <code>FlueMuseumAgent</code> DO answers using GLM 5.2 (via the ZAI provider) + four tools over the shared <code>museums4all</code> Turso DB, leads with the EBT "practically free" benefit, and persists a minimal <code>VISITOR.md</code> in its own Turso-backed filesystem.</div>
+<div class="lede"><b>Goal:</b> deploy <code>agent/</code> — a Flue Worker on Cloudflare. A WhatsApp location pin (or museum query) routes through the existing <code>Zero/bridge</code> to the Worker's <code>/ask</code> endpoint, a per-phone <code>FlueMuseumAgent</code> DO answers using Gemini 3.5 Flash + four tools over the shared <code>museums4all</code> Turso DB, leads with the EBT "practically free" benefit, and persists a minimal <code>VISITOR.md</code> in its own Turso-backed filesystem.</div>
 
 <h2>Where this sits</h2>
 <div class="roadmap">
@@ -65,7 +65,7 @@
 </div>
 
 <h2>Architecture</h2>
-<p>Mirror <code>Zero/homezero/flue/</code>. A Hono app registers the <b>zai</b> provider (GLM's OpenAI-compatible endpoint) and mounts Flue's agent routing. The agent factory (<code>createAgent</code>) returns a config whose <code>sandbox</code> field backs Flue's <b>native</b> <code>read/write/edit/bash/grep/glob</code> tools with a <b>Turso-backed just-bash filesystem</b> — write-through, so every file mutation persists to that phone's own Turso DB with no turn-end hook needed. Custom <code>defineTool</code> museum tools query the <b>shared</b> read-only museums DB. A synchronous <code>/ask</code> facade drives the agent's POST→SSE protocol internally and returns one <code>{reply}</code> string, so the Bun bridge stays a one-shot HTTP caller.</p>
+<p>Mirror <code>Zero/homezero/flue/</code>. A Hono app registers the <b>google</b> provider (Gemini's OpenAI-compatible endpoint) — plus <b>zai</b> and <b>openai</b> for one-env-var swaps — and mounts Flue's agent routing. The agent factory (<code>createAgent</code>) returns a config whose <code>sandbox</code> field backs Flue's <b>native</b> <code>read/write/edit/bash/grep/glob</code> tools with a <b>Turso-backed just-bash filesystem</b> — write-through, so every file mutation persists to that phone's own Turso DB with no turn-end hook needed. Custom <code>defineTool</code> museum tools query the <b>shared</b> read-only museums DB. A synchronous <code>/ask</code> facade drives the agent's POST→SSE protocol internally and returns one <code>{reply}</code> string, so the Bun bridge stays a one-shot HTTP caller.</p>
 
 <div class="callout info"><b>Two databases, two roles.</b> The <b>shared</b> <code>museums4all</code> DB (Plan 1) is read-only reference, queried by every agent. Each <b>per-phone</b> DB (provisioned on first contact, seeded from a <code>cell-base</code> template) holds that agent's <code>files</code> table (its filesystem). One read-only client + one read-write client per session.</div>
 
@@ -85,8 +85,8 @@
 
 <h2>Global Constraints</h2>
 <ul>
-  <li><b>Model:</b> <code>zai/glm-5.2</code> via <code>ctx.env.MUSEUM_MODEL ?? 'zai/glm-5.2'</code>, <code>thinkingLevel: 'low'</code>. Swappable to <code>google/gemini-3.5-flash</code> / <code>openai/gpt-5.5</code>.</li>
-  <li><b>Providers registered direct</b> (no CF AI Gateway). ZAI via OpenAI-compat: <code>baseUrl: 'https://api.z.ai/api/paas/v4'</code>, <code>api: 'openai-completions'</code>. <span class="pill risk">verify</span> the exact ZAI base URL + the <code>glm-5.2</code> model id at Task-1 smoke (and whether pi-ai ships a native <code>zai</code> adapter).</li>
+  <li><b>Model:</b> <code>google/gemini-3.5-flash</code> via <code>ctx.env.MUSEUM_MODEL ?? 'google/gemini-3.5-flash'</code>, <code>thinkingLevel: 'low'</code>. Swappable via env to <code>zai/glm-5.2</code> / <code>openai/gpt-5.5</code>.</li>
+  <li><b>Providers registered direct</b> (no CF AI Gateway). All three via OpenAI-compat (<code>api: 'openai-completions'</code>): google <code>generativelanguage.googleapis.com/v1beta/openai</code>, zai <code>api.z.ai/api/paas/v4</code>, openai <code>api.openai.com/v1</code>. <span class="pill risk">verify</span> exact base URLs + model ids at Task-1 smoke.</li>
   <li><b>Native file tools are default-on</b> — do NOT set <code>tools</code> on the SandboxFactory; the four museum tools go in <code>config.tools</code> (additional app tools).</li>
   <li><b>fs seam:</b> <code>sandbox: bash(async () =&gt; new Bash({ fs: tursoFs }))</code>. <code>tursoFs</code> implements just-bash <code>IFileSystem</code>, <b>write-through</b> to Turso (no awaited turn-end hook exists).</li>
   <li><b>Injected-Client</b> everywhere; tests use <code>:memory:</code>. Only runtime resolvers build real clients from env/registry.</li>
@@ -98,7 +98,7 @@
 <h2>Setup dependencies <span class="pill human">human / one-time</span></h2>
 <table>
 <tr><th>Dep</th><th>Action</th></tr>
-<tr><td>ZAI key</td><td><code>wrangler secret put ZAI_API_KEY</code> (z.ai / Zhipu key for GLM 5.2). Plus <code>GEMINI_API_KEY</code> / <code>OPENAI_API_KEY</code> if benchmarking alternates.</td></tr>
+<tr><td>Gemini key</td><td><code>wrangler secret put GEMINI_API_KEY</code> (Google AI Studio key — the default). Optionally <code>ZAI_API_KEY</code> / <code>OPENAI_API_KEY</code> to bake off GLM 5.2 / GPT-5.5 via the <code>MUSEUM_MODEL</code> env var.</td></tr>
 <tr><td>Shared museums DB token</td><td>Read-only token for the Plan-1 <code>museums4all</code> DB → <code>MUSEUMS_DB_URL</code> / <code>MUSEUMS_DB_TOKEN</code>.</td></tr>
 <tr><td>Turso Platform token + group + base</td><td><code>turso group create agents</code>; create an empty <code>cell-base</code> DB (seed template); a Platform API token → <code>TURSO_PLATFORM_TOKEN</code>, <code>TURSO_ORG=peteknowsai</code>, <code>TURSO_GROUP=agents</code>, <code>CELL_BASE_DB=cell-base</code>.</td></tr>
 <tr><td>Bridge wiring</td><td>In <code>Zero/bridge/.env</code>: <code>MUSEUM_AGENT_URL</code> + reuse a bearer; a <code>MUSEUM_ALLOWLIST</code> of phone numbers.</td></tr>
@@ -223,7 +223,7 @@
 <div class="task">
 <h3>Task 9 — Deploy + end-to-end <span class="pill human">live</span></h3>
 <p><b>Consumes:</b> everything. <b>Produces:</b> a live bot.</p>
-<div class="step"><span class="lbl">Step 1 — Secrets.</span> <code>wrangler secret put</code> for ZAI_API_KEY, AUTH_PASSWORD, MUSEUMS_DB_URL/TOKEN, TURSO_PLATFORM_TOKEN, plus vars TURSO_ORG/GROUP/CELL_BASE_DB. Create the <code>agents</code> group + empty <code>cell-base</code> DB.</div>
+<div class="step"><span class="lbl">Step 1 — Secrets.</span> <code>wrangler secret put</code> for GEMINI_API_KEY, AUTH_PASSWORD, MUSEUMS_DB_URL/TOKEN, TURSO_PLATFORM_TOKEN, plus vars TURSO_ORG/GROUP/CELL_BASE_DB. Create the <code>agents</code> group + empty <code>cell-base</code> DB.</div>
 <div class="step"><span class="lbl">Step 2 — Deploy.</span> <code>cd agent &amp;&amp; npx wrangler deploy</code>. Smoke: <code>curl -X POST $URL/ask -H "Authorization: Bearer $PW" -d '{"phone":"+1555...","message":"museums near me","lat":33.44,"lon":-112.07}'</code> → expect a JSON <code>{reply}</code> naming Arizona Science Center with the EBT line + a maps link.</div>
 <div class="step"><span class="lbl">Step 3 — Wire the bridge</span> (env + deploy bridge change), add your phone to <code>MUSEUM_ALLOWLIST</code>.</div>
 <div class="step"><span class="lbl">Step 4 — Real test.</span> From WhatsApp, drop a location pin → receive nearby museums. Confirm the per-agent DB got created (a row in the registry; a <code>VISITOR.md</code> in that DB's <code>files</code> table after a taste is mentioned).</div>
@@ -302,8 +302,8 @@ export default defineConfig({ test: { environment: 'node', include: ['test/**/*.
 // agent/src/env.d.ts
 declare namespace Cloudflare {
   interface Env {
-    ZAI_API_KEY: string;
-    GEMINI_API_KEY?: string;
+    GEMINI_API_KEY: string;
+    ZAI_API_KEY?: string;
     OPENAI_API_KEY?: string;
     AUTH_PASSWORD: string;
     MUSEUM_MODEL?: string;
@@ -317,8 +317,8 @@ declare namespace Cloudflare {
 }
 
 // agent/.env.example  (-> copy to agent/.dev.vars, gitignored, for `wrangler dev`)
-ZAI_API_KEY=
 GEMINI_API_KEY=
+ZAI_API_KEY=
 OPENAI_API_KEY=
 AUTH_PASSWORD=
 MUSEUMS_DB_URL=
@@ -345,8 +345,14 @@ import { flue } from '@flue/runtime/routing';
 import { Hono } from 'hono';
 import { mountAsk } from './ask';
 
-// GLM 5.2 via ZAI's OpenAI-compatible endpoint (mirrors flue's `openai` block). NOT via CF AI Gateway.
-// VERIFY at smoke time: exact ZAI baseUrl + the `glm-5.2` model id (and whether pi-ai has a native `zai` adapter).
+// Default = Gemini 3.5 Flash via Google's OpenAI-compatible endpoint. NOT via CF AI Gateway.
+// zai (GLM 5.2) and openai (GPT-5.5) are registered too, so a bake-off is just a MUSEUM_MODEL env flip.
+// VERIFY at smoke time: exact base URLs + model ids (and whether pi-ai ships native adapters).
+registerProvider('google', {
+  api: 'openai-completions',
+  baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  apiKey: env.GEMINI_API_KEY,
+});
 registerProvider('zai', {
   api: 'openai-completions',
   baseUrl: 'https://api.z.ai/api/paas/v4',
@@ -905,7 +911,7 @@ export default createAgent(async (ctx) => {
   await ensureFilesSchema(agentDb);
 
   return {
-    model: env.MUSEUM_MODEL ?? 'zai/glm-5.2',
+    model: env.MUSEUM_MODEL ?? 'google/gemini-3.5-flash',
     thinkingLevel: 'low',
     instructions: MUSEUM_INSTRUCTIONS,
     cwd: '/workspace',

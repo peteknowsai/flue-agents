@@ -121,7 +121,7 @@
   <tr><td>Data location</td><td><b>Everything local in Turso</b>; agent never hits an external API at chat time</td><td>Wants the full dataset local, fast, no live dependency</td></tr>
   <tr><td>Refresh</td><td><b>Weekly Cloudflare Cron</b>, diff-aware (new / changed / removed)</td><td>List changes rarely; cheap to keep current without churn</td></tr>
   <tr><td>Hosting</td><td><b>Flue on Cloudflare Workers</b> + Durable Objects (not a Pi agent on a cell)</td><td>Clean serverless deploy, no OAuth-token babysitting, scales to a product. (The ChatGPT-subscription path would've forced a cell — rejected for productizability.)</td></tr>
-  <tr><td>Model</td><td><b>Cheap & fast, swappable via env.</b> Default <b>GLM 5.2</b> (via the <b>ZAI</b> provider); alternates <code>google/gemini-3.5-flash</code>, <code>openai/gpt-5.5</code>. One config string in Flue.</td><td>The job is tool-routing + formatting, not frontier reasoning. Opus is overkill. pi-ai makes the swap trivial — benchmark tool-call reliability on real queries.</td></tr>
+  <tr><td>Model</td><td><b>Cheap & fast, swappable via env.</b> Default <b>Gemini 3.5 Flash</b> (<code>google</code>); alternates registered for one-env-var swap: <code>zai/glm-5.2</code>, <code>openai/gpt-5.5</code>. One config string in Flue.</td><td>The job is tool-routing + formatting, not frontier reasoning. Opus is overkill. pi-ai makes the swap trivial — benchmark tool-call reliability on real queries.</td></tr>
   <tr><td>Google Maps</td><td><b>Deep links</b> at runtime (free URLs); <b>Places API</b> only at refresh time to <i>cache</i> hours/ratings/photos into Turso</td><td>Reconciles "rich data" with "no live API hits" — enrichment is pre-baked</td></tr>
   <tr><td>WhatsApp</td><td><b>Reuse homezero's existing bridge + number</b>, add a museum-intent route</td><td>No new phone number; bridge already runs. Same number, different routing.</td></tr>
   <tr><td>Audience (v1)</td><td><b>Pete + family</b>, phone-number allowlist — on a <b>product-capable</b> architecture</td><td>Ship a personal tool now; the per-user design already scales to public later</td></tr>
@@ -172,7 +172,7 @@
 <pre><code><span class="tok-k">export default</span> createAgent((ctx) => {
   <span class="tok-k">const</span> phone = ctx.id;                              <span class="tok-c">// the :phone from the route</span>
   <span class="tok-k">return</span> {
-    model: ctx.env.MUSEUM_MODEL ?? <span class="tok-s">'zai/glm-5.2'</span>,  <span class="tok-c">// swap: 'google/gemini-3.5-flash', 'openai/gpt-5.5'</span>
+    model: ctx.env.MUSEUM_MODEL ?? <span class="tok-s">'google/gemini-3.5-flash'</span>,  <span class="tok-c">// swap via env: 'zai/glm-5.2', 'openai/gpt-5.5'</span>
     thinkingLevel: <span class="tok-s">'low'</span>,                            <span class="tok-c">// cheap + fast; bump only if tool-calls wobble</span>
     instructions: MUSEUM_INSTRUCTIONS,                <span class="tok-c">// always lead with the EBT benefit</span>
     tools: makeMuseumTools(getTursoClient, { phone }),
