@@ -35,25 +35,27 @@ export function parseConversationKey(key: string): TelnyxWaRef {
   return { businessNumber, userNumber };
 }
 
-// Turn a Telnyx inbound WhatsApp payload into a clean user-text string the model can act on.
-// Returns '' for unsupported/empty types (caller skips dispatch).
-//   - text     -> the typed body (checked across the likely field placements)
-//   - location -> an actionable "I'm at <lat>,<lon>..." prompt (the "what's near me?" gesture)
-// NOTE: the exact Telnyx WhatsApp inbound shape is confirmed against a live payload during
-// rollout; the channel logs anything it can't parse here so we can finalize the field paths.
+// Turn a Telnyx inbound message payload (data.payload) into a clean user-text string.
+// Confirmed against a live Telnyx WhatsApp inbound: the message object is nested under
+// payload.body, with the typed text at payload.body.text.body. (SMS instead puts a string at
+// payload.text.) Returns '' for unsupported/empty types (caller skips dispatch).
+//   - text        -> body.text.body  (WhatsApp)  | payload.text (SMS fallback)
+//   - location    -> body.location {latitude, longitude, name, address}
+//   - interactive -> body.interactive.button_reply/list_reply.title
 export function extractUserText(payload: unknown): string {
   const p = (payload ?? {}) as Record<string, unknown>;
-  const text = p.text;
-  if (typeof text === 'string' && text.trim()) return text.trim();
-  if (typeof p.body === 'string' && (p.body as string).trim()) return (p.body as string).trim();
-  const wa = ((p.whatsapp ?? p.whatsapp_message) ?? {}) as Record<string, unknown>;
-  const waText = (wa.text ?? {}) as Record<string, unknown>;
-  if (typeof waText.body === 'string' && (waText.body as string).trim()) return (waText.body as string).trim();
-  const loc = (p.location ?? wa.location) as Record<string, unknown> | undefined;
+  const body = (p.body && typeof p.body === 'object' ? p.body : {}) as Record<string, unknown>;
+  const msgText = (body.text ?? {}) as Record<string, unknown>;
+  if (typeof msgText.body === 'string' && (msgText.body as string).trim()) return (msgText.body as string).trim();
+  if (typeof p.text === 'string' && (p.text as string).trim()) return (p.text as string).trim();
+  const loc = (body.location ?? p.location) as Record<string, unknown> | undefined;
   if (loc && loc.latitude != null && loc.longitude != null) {
     const where = [loc.name, loc.address].filter(Boolean).join(', ');
     return `I'm at ${loc.latitude},${loc.longitude}${where ? ` (${where})` : ''}. What Museums for All spots are near me?`;
   }
+  const interactive = (body.interactive ?? {}) as Record<string, unknown>;
+  const btn = (interactive.button_reply ?? interactive.list_reply ?? {}) as Record<string, unknown>;
+  if (typeof btn.title === 'string' && (btn.title as string).trim()) return (btn.title as string).trim();
   return '';
 }
 
@@ -66,8 +68,7 @@ function b64ToBytes(b64: string): Uint8Array {
 
 // Verify a Telnyx webhook Ed25519 signature. Telnyx signs `${timestamp}|${rawBody}` and sends the
 // Base64 signature in header `telnyx-signature-ed25519` + the unix time in `telnyx-timestamp`.
-// publicKeyB64 is the Base64 Ed25519 public key from the Telnyx portal (Keys & Credentials).
-// Fails closed (returns false) on any missing input or crypto error.
+// publicKeyB64 is the Base64 Ed25519 public key (GET /v2/public_key). Fails closed.
 export async function verifyTelnyxSignature(
   rawBody: string,
   sigB64: string,

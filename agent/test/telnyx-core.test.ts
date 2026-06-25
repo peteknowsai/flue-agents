@@ -18,21 +18,24 @@ describe('telnyx conversation key', () => {
   });
 });
 
-describe('extractUserText', () => {
-  it('reads a plain text body', () => {
-    expect(extractUserText({ text: '  hi there ' })).toBe('hi there');
+describe('extractUserText (real Telnyx WhatsApp shape)', () => {
+  it('reads a WhatsApp text body nested under payload.body.text.body', () => {
+    expect(extractUserText({ body: { type: 'text', text: { body: '  hi ' } }, type: 'WHATSAPP' })).toBe('hi');
   });
-  it('reads a nested whatsapp text body', () => {
-    expect(extractUserText({ whatsapp: { text: { body: 'nested' } } })).toBe('nested');
+  it('falls back to a plain SMS-style text string', () => {
+    expect(extractUserText({ text: 'plain sms' })).toBe('plain sms');
   });
-  it('turns a location share into an actionable prompt', () => {
-    const t = extractUserText({ location: { latitude: 38.9, longitude: -107.6, name: 'Paonia' } });
+  it('turns a WhatsApp location share into an actionable prompt', () => {
+    const t = extractUserText({ body: { type: 'location', location: { latitude: 38.9, longitude: -107.6, name: 'Paonia' } } });
     expect(t).toContain('38.9');
     expect(t).toContain('-107.6');
     expect(t).toContain('Museums for All');
   });
-  it('returns empty for unsupported payloads', () => {
-    expect(extractUserText({ image: { id: 'x' } })).toBe('');
+  it('reads an interactive button reply title', () => {
+    expect(extractUserText({ body: { type: 'interactive', interactive: { button_reply: { title: 'Yes' } } } })).toBe('Yes');
+  });
+  it('returns empty for unsupported / empty payloads', () => {
+    expect(extractUserText({ body: { type: 'image', image: { id: 'x' } } })).toBe('');
     expect(extractUserText(null)).toBe('');
   });
 });

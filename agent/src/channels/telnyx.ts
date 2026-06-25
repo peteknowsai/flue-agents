@@ -1,15 +1,11 @@
 // src/channels/telnyx.ts -> POST /channels/telnyx/webhook (auto-discovered by flue()).
 //
 // Telnyx-as-BSP WhatsApp channel. Replaces the Meta WhatsApp Cloud API path.
-//   - Inbound: Telnyx POSTs message webhooks here. We verify the Ed25519 signature, parse the
-//     inbound WhatsApp message to clean text, and dispatch() to the museum agent fire-and-forget.
-//     Nothing reads the agent's output stream here, so the agent MUST call post_whatsapp_message.
+//   - Inbound: Telnyx POSTs message webhooks here (SMS + WhatsApp share the webhook; we act on
+//     type=WHATSAPP, direction=inbound only). We verify the Ed25519 signature, parse to clean
+//     text, and dispatch() to the museum agent fire-and-forget. The agent MUST call
+//     post_whatsapp_message to reply.
 //   - Outbound: POST https://api.telnyx.com/v2/messages/whatsapp with the Telnyx API key.
-//
-// Pure helpers live in ../telnyx-core (testable, no env). Env is read lazily via
-// cloudflare:workers (Wrangler secrets, NOT process.env), and the museum agent is imported
-// lazily inside the handler to avoid an eval-time circular import (museum.ts dynamically
-// imports this module to bind the reply tool).
 import type { Context } from 'hono';
 import { defineTool, dispatch } from '@flue/runtime';
 import * as v from 'valibot';
@@ -32,7 +28,13 @@ async function webhookHandler(c: Context): Promise<Response> {
     c.req.header('telnyx-timestamp') ?? '',
     env.TELNYX_PUBLIC_KEY,
   );
-  if (!verified) return c.json({ error: 'bad signature' }, 401);
+  if (!verified) {
+    console.log(
+      `telnyx webhook sig FAIL hasSig=${!!c.req.header('telnyx-signature-ed25519')} ` +
+        `hasTs=${!!c.req.header('telnyx-timestamp')} hasPub=${!!env.TELNYX_PUBLIC_KEY} len=${raw.length}`,
+    );
+    return c.json({ error: 'bad signature' }, 401);
+  }
 
   let body: { data?: { event_type?: string; payload?: Record<string, unknown> } };
   try {
@@ -42,22 +44,37 @@ async function webhookHandler(c: Context): Promise<Response> {
   }
 
   const data = body?.data ?? {};
-  // Only act on inbound messages; ignore delivery/status webhooks (message.sent / message.finalized).
   if (data.event_type !== 'message.received') return c.json({ ok: true });
 
   const payload = (data.payload ?? {}) as Record<string, unknown>;
-  const from = (payload.from ?? {}) as Record<string, unknown>;
-  const userNumber = e164((from.phone_number as string) ?? '');
-  const toArr = Array.isArray(payload.to) ? (payload.to as Array<Record<string, unknown>>) : [];
-  const businessNumber = e164((toArr[0]?.phone_number as string) ?? env.TELNYX_WHATSAPP_FROM ?? '');
+  // SMS + WhatsApp arrive on the same webhook; the museum bot is WhatsApp-only.
+  if (payload.type && payload.type !== 'WHATSAPP') return c.json({ ok: true });
+  if (payload.direction && payload.direction !== 'inbound') return c.json({ ok: true });
+
+  const innerBody = (payload.body ?? {}) as Record<string, unknown>;
+  const fromVal = payload.from;
+  const fromNum =
+    typeof fromVal === 'object' && fromVal
+      ? ((fromVal as Record<string, unknown>).phone_number as string)
+      : (fromVal as string);
+  const userNumber = e164(fromNum ?? (innerBody.from as string) ?? '');
+  // `to` is a STRING for WhatsApp, an array of objects for SMS.
+  const toVal = payload.to;
+  const toNum =
+    typeof toVal === 'string'
+      ? toVal
+      : Array.isArray(toVal)
+        ? ((toVal[0] as Record<string, unknown>)?.phone_number as string)
+        : ((toVal as Record<string, unknown>)?.phone_number as string);
+  const businessNumber = e164(toNum ?? '') || e164(env.TELNYX_WHATSAPP_FROM ?? '');
   const text = extractUserText(payload);
 
+  console.log(
+    `telnyx wa inbound: type=${payload.type} dir=${payload.direction} from=${userNumber} to=${businessNumber} text=${JSON.stringify(text)}`,
+  );
+
   if (!userNumber || !businessNumber || !text) {
-    // Help finalize the inbound parser against real Telnyx traffic during rollout.
-    console.log(
-      `telnyx inbound not dispatched (event=${data.event_type} from=${userNumber} to=${businessNumber}): ` +
-        raw.slice(0, 700),
-    );
+    console.log('telnyx inbound not dispatched; raw=' + raw.slice(0, 700));
     return c.json({ ok: true });
   }
 
@@ -69,7 +86,6 @@ async function webhookHandler(c: Context): Promise<Response> {
 export const channel = {
   conversationKey,
   parseConversationKey,
-  // flue() mounts this at POST /channels/telnyx/webhook (build-time auto-discovery).
   routes: [{ method: 'POST', path: '/webhook', handler: webhookHandler }],
 };
 
