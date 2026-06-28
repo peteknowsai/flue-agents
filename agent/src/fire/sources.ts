@@ -14,6 +14,10 @@ export interface FireRow {
   name: string;
   miles: number;
   bearing: string; // 16-point compass, e.g. "SW"
+  bearingDeg: number; // 0..360 from north, for the radar plot
+  place: string | null; // nearest town/landmark, e.g. "Marble" — the thing that actually orients you
+  lat: number;
+  lon: number;
   acres: number | null;
   contained: number | null; // percent 0..100
   discovered: string | null; // ISO date (YYYY-MM-DD)
@@ -29,6 +33,7 @@ export interface FireWeather {
   windMph: number | null;
   gustMph: number | null;
   windDir: string; // compass the wind blows FROM
+  windDegFrom: number | null; // degrees the wind blows FROM, for the radar arrow
 }
 export interface FireData {
   lat: number;
@@ -44,13 +49,17 @@ export function compass(deg: number): string {
   return COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 }
 
-// Bearing FROM point A TO point B, as a 16-point compass label.
-export function bearingTo(aLat: number, aLon: number, bLat: number, bLon: number): string {
+// Bearing FROM point A TO point B, in degrees from north (0..360).
+export function bearingDegTo(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLon = toRad(bLon - aLon);
   const y = Math.sin(dLon) * Math.cos(toRad(bLat));
   const x = Math.cos(toRad(aLat)) * Math.sin(toRad(bLat)) - Math.sin(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.cos(dLon);
-  return compass((Math.atan2(y, x) * 180) / Math.PI);
+  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+}
+// ...as a 16-point compass label.
+export function bearingTo(aLat: number, aLon: number, bLat: number, bLon: number): string {
+  return compass(bearingDegTo(aLat, aLon, bLat, bLon));
 }
 
 export function aqiCategory(aqi: number | null): string {
@@ -100,10 +109,15 @@ export async function fetchFiresNear(
         const a = ft.attributes;
         const g = ft.geometry!;
         const miles = haversineMiles(lat, lon, g.y, g.x);
+        const bearingDeg = bearingDegTo(lat, lon, g.y, g.x);
         return {
           name: (a.IncidentName || 'Unnamed fire').replace(/\s+Fire$/i, '') + ' Fire',
           miles,
-          bearing: bearingTo(lat, lon, g.y, g.x),
+          bearing: compass(bearingDeg),
+          bearingDeg,
+          place: null as string | null, // filled by fetchFireData for the nearest few
+          lat: g.y,
+          lon: g.x,
           acres: a.IncidentSize ?? null,
           contained: a.PercentContained ?? null,
           discovered: a.FireDiscoveryDateTime ? new Date(a.FireDiscoveryDateTime).toISOString().slice(0, 10) : null,
@@ -162,6 +176,7 @@ export async function fetchFireWeather(
         windMph: c.wind_speed_10m ?? null,
         gustMph: c.wind_gusts_10m ?? null,
         windDir: c.wind_direction_10m != null ? compass(c.wind_direction_10m) : '',
+        windDegFrom: c.wind_direction_10m ?? null,
       },
     };
   } catch (e) {
@@ -169,13 +184,33 @@ export async function fetchFireWeather(
   }
 }
 
-// One call: everything the informer needs for a point. Runs the three upstreams concurrently.
+// Nearest town/landmark to a point, via OSM Nominatim reverse geocoding (keyless). This is the
+// detail that turns "30 mi NE" into "30 mi NE, up toward Marble" — the thing that orients a local.
+// ponytail: Nominatim asks for <=1 req/s and a real UA. We geocode only the nearest few fires once
+// an hour, so volume is trivial; if this ever fans out, add a KV cache keyed on rounded lat/lon.
+export async function reverseGeocode(lat: number, lon: number, f: typeof fetch = fetch): Promise<string | null> {
+  try {
+    const res = await f(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&zoom=12`, {
+      headers: { 'User-Agent': 'm4all-fire-agent/1.0 (wildfire watch)', Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const a = ((await res.json()) as { address?: Record<string, string> }).address ?? {};
+    return a.town || a.village || a.hamlet || a.city || a.suburb || a.municipality || a.county || null;
+  } catch {
+    return null;
+  }
+}
+
+// One call: everything the informer needs for a point. Three upstreams concurrently, then label the
+// nearest few fires with their nearest town so the page can say *where*, not just how far.
 export async function fetchFireData(lat: number, lon: number, f: typeof fetch = fetch): Promise<FireData> {
   const [fr, aq, wx] = await Promise.all([
     fetchFiresNear(lat, lon, 50, f),
     fetchAirQuality(lat, lon, f),
     fetchFireWeather(lat, lon, f),
   ]);
+  const active = fr.fires.filter((x) => (x.contained ?? 0) < 100).slice(0, 4);
+  await Promise.all(active.map(async (x) => { x.place = await reverseGeocode(x.lat, x.lon, f); }));
   const errors = [fr.error, aq.error, wx.error].filter(Boolean) as string[];
   return { lat, lon, fires: fr.fires, air: aq.air, weather: wx.weather, errors };
 }

@@ -4,8 +4,14 @@
 // thresholds, the unit/test target, the `npm run render` preview, AND the fallback body
 // when the LLM render fails. Keep the safety thresholds here, in one place.
 import type { FireData, FireRow } from './sources';
+import { renderRadar } from './radar';
 
 export type Tier = 'clear' | 'elevated' | 'alert';
+
+// "34 mi NW, near Marble" — distance + direction + the landmark that actually orients a local.
+function where(f: FireRow): string {
+  return `${Math.round(f.miles)} mi ${f.bearing}${f.place ? `, near ${esc(f.place)}` : ''}`;
+}
 
 export interface Verdict {
   tier: Tier;
@@ -40,7 +46,7 @@ export function computeVerdict(d: FireData): Verdict {
     if (nearest && nearest.miles <= 25) {
       return {
         tier: 'alert',
-        headline: `${esc(nearest.name)} is ${Math.round(nearest.miles)} mi ${nearest.bearing} of you.`,
+        headline: `${esc(nearest.name)} is burning ${where(nearest)}.`,
         summary: `${fires.length} active fire${fires.length === 1 ? '' : 's'} within 50 miles. Know your evacuation route and stay tuned to official orders.`,
       };
     }
@@ -63,7 +69,7 @@ export function computeVerdict(d: FireData): Verdict {
     if (nearest) {
       return {
         tier: 'elevated',
-        headline: `${esc(nearest.name)} is ${Math.round(nearest.miles)} mi ${nearest.bearing} away.`,
+        headline: `${esc(nearest.name)} is ${where(nearest)}.`,
         summary: redFlag
           ? 'A fire is in the area and the weather is primed to spread it. Watch the wind.'
           : 'A fire is in the wider area but not an immediate threat. Worth keeping an eye on.',
@@ -124,8 +130,9 @@ function metricTiles(d: FireData): string {
 
 function fireCard(f: FireRow): string {
   const bits: string[] = [];
-  if (f.acres != null) bits.push(`<b>${f.acres.toLocaleString()}</b> acres`);
-  if (f.contained != null) bits.push(`<b>${f.contained}%</b> contained`);
+  if (f.place) bits.push(`<b>near ${esc(f.place)}</b>`);
+  if (f.acres != null) bits.push(`${f.acres.toLocaleString()} acres`);
+  if (f.contained != null) bits.push(`${f.contained}% contained`);
   if (f.discovered) bits.push(`since ${esc(f.discovered)}`);
   const bar =
     f.contained != null
@@ -175,7 +182,26 @@ function narrative(d: FireData, v: Verdict): string {
   return `<div class="sec"><h3>What to know</h3></div><div class="note">${parts.join('')}</div>`;
 }
 
-// Deterministic body: metric tiles, then fires (pinned above narrative per the review), then note.
+// Pre-rendered building blocks the agent picks, orders, and wraps with its own voice. Returning
+// finished blocks (not raw data) lets the agent compose freely without hand-writing fiddly SVG/markup
+// it could break. The agent still writes the lede + notes and decides what to include.
+export function buildBlocks(d: FireData, v: Verdict = computeVerdict(d)): {
+  radar: string;
+  metrics: string;
+  fires: string;
+  note: string;
+} {
+  return {
+    radar: renderRadar(d),
+    metrics: metricTiles(d),
+    fires: firesSection(d, v.tier),
+    note: narrative(d, v),
+  };
+}
+
+// Deterministic body (fallback + `npm run render` preview): tiles, radar when there's something to
+// map, fires pinned above the narrative note.
 export function composeBody(d: FireData, v: Verdict = computeVerdict(d)): string {
-  return metricTiles(d) + firesSection(d, v.tier) + narrative(d, v);
+  const hasFire = activeFires(d).length > 0;
+  return metricTiles(d) + (hasFire ? renderRadar(d) : '') + firesSection(d, v.tier) + narrative(d, v);
 }

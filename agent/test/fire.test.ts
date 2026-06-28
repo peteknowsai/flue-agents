@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { compass, bearingTo, aqiCategory, fetchFiresNear, type FireData } from '../src/fire/sources';
+import { compass, bearingTo, aqiCategory, fetchFiresNear, type FireData, type FireRow } from '../src/fire/sources';
 import { computeVerdict, isRedFlag, composeBody } from '../src/fire/compose';
+import { renderRadar } from '../src/fire/radar';
 import { renderPage } from '../src/fire/shell';
+
+function fire(over: Partial<FireRow>): FireRow {
+  return { name: 'Bucktail Fire', miles: 10, bearing: 'SW', bearingDeg: 225, place: 'Marble', lat: 0, lon: 0, acres: 900, contained: 20, discovered: '2026-06-24', ...over };
+}
 
 describe('geo helpers', () => {
   it('compass maps degrees to 16-point', () => {
@@ -52,7 +57,7 @@ describe('fetchFiresNear', () => {
 });
 
 function data(over: Partial<FireData>): FireData {
-  return { lat: 38.87, lon: -107.59, fires: [], air: { aqi: 30, pm25: 2, category: 'Good' }, weather: { tempF: 70, humidity: 40, windMph: 5, gustMph: 8, windDir: 'W' }, errors: [], ...over };
+  return { lat: 38.87, lon: -107.59, fires: [], air: { aqi: 30, pm25: 2, category: 'Good' }, weather: { tempF: 70, humidity: 40, windMph: 5, gustMph: 8, windDir: 'W', windDegFrom: 270 }, errors: [], ...over };
 }
 
 describe('computeVerdict tiers', () => {
@@ -60,21 +65,22 @@ describe('computeVerdict tiers', () => {
     expect(computeVerdict(data({})).tier).toBe('clear');
   });
   it('elevated on red-flag weather with no nearby fire', () => {
-    const v = computeVerdict(data({ air: { aqi: 56, pm25: 3, category: 'Moderate' }, weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW' } }));
+    const v = computeVerdict(data({ air: { aqi: 56, pm25: 3, category: 'Moderate' }, weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW', windDegFrom: 244 } }));
     expect(v.tier).toBe('elevated');
     expect(v.headline.toLowerCase()).toContain('primed');
   });
-  it('alert when a fire is within 25 mi', () => {
-    const v = computeVerdict(data({ fires: [{ name: 'Bucktail Fire', miles: 10, bearing: 'SW', acres: 900, contained: 20, discovered: '2026-06-24' }] }));
+  it('alert when a fire is within 25 mi, and headline says where', () => {
+    const v = computeVerdict(data({ fires: [fire({ miles: 10, place: 'Marble' })] }));
     expect(v.tier).toBe('alert');
     expect(v.headline).toContain('Bucktail');
+    expect(v.headline).toContain('Marble'); // says WHERE, not just how far
   });
   it('alert when air is hazardous', () => {
     expect(computeVerdict(data({ air: { aqi: 250, pm25: 200, category: 'Very unhealthy' } })).tier).toBe('alert');
   });
   it('isRedFlag needs low RH and wind', () => {
-    expect(isRedFlag(data({ weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW' } }))).toBe(true);
-    expect(isRedFlag(data({ weather: { tempF: 70, humidity: 40, windMph: 31, gustMph: 43, windDir: 'WSW' } }))).toBe(false);
+    expect(isRedFlag(data({ weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW', windDegFrom: 244 } }))).toBe(true);
+    expect(isRedFlag(data({ weather: { tempF: 70, humidity: 40, windMph: 31, gustMph: 43, windDir: 'WSW', windDegFrom: 244 } }))).toBe(false);
   });
 });
 
@@ -83,14 +89,34 @@ describe('composeBody', () => {
     const clear = composeBody(data({}));
     expect(clear).toContain('class="pair"');
     expect(clear).toContain('icon-ok');
-    const elevated = composeBody(data({ weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW' } }));
+    const elevated = composeBody(data({ weather: { tempF: 85, humidity: 9, windMph: 31, gustMph: 43, windDir: 'WSW', windDegFrom: 244 } }));
     expect(elevated).toContain('icon-neutral');
     expect(elevated).not.toContain('icon-ok');
   });
   it('escapes fire names', () => {
-    const body = composeBody(data({ fires: [{ name: '<script>x</script> Fire', miles: 5, bearing: 'N', acres: 1, contained: 0, discovered: null }] }));
+    const body = composeBody(data({ fires: [fire({ name: '<script>x</script> Fire', miles: 5, bearing: 'N', contained: 0, discovered: null })] }));
     expect(body).not.toContain('<script>x');
     expect(body).toContain('&lt;script&gt;');
+  });
+  it('shows the radar when there is a fire, omits it on a clear day', () => {
+    expect(composeBody(data({ fires: [fire({ miles: 12 })] }))).toContain('class="radar"');
+    expect(composeBody(data({}))).not.toContain('class="radar"');
+  });
+});
+
+describe('renderRadar', () => {
+  const d = (over: Partial<FireData>): FireData => ({ lat: 38.87, lon: -107.59, fires: [], air: null, weather: { tempF: 80, humidity: 20, windMph: 20, gustMph: 30, windDir: 'WSW', windDegFrom: 244 }, errors: [], ...over });
+  it('plots a fire dot with its place label and draws a wind arrow', () => {
+    const svg = renderRadar(d({ fires: [fire({ miles: 30, bearingDeg: 315, place: 'Marble' })] }));
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('Marble'); // the place is on the radar, not just a dot
+    expect(svg).toContain('polygon'); // wind arrowhead
+    expect(svg).toContain('near Marble'); // caption names where
+  });
+  it('escapes place/name in labels', () => {
+    const svg = renderRadar(d({ fires: [fire({ name: '<x> Fire', place: '<y>', miles: 20 })] }));
+    expect(svg).not.toContain('<x>');
+    expect(svg).toContain('&lt;x&gt;');
   });
 });
 

@@ -45,6 +45,8 @@ export default createAgent(async (ctx) => {
     conversationKey,
     pageBaseUrl,
     waLink: waFrom ? `https://wa.me/${waFrom}` : undefined,
+    pixUrl: env.PIX_URL ?? 'https://pix.cells.md',
+    pixKey: env.PIX_API_KEY,
   });
 
   return {
