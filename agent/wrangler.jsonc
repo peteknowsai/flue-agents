@@ -4,11 +4,18 @@
   "compatibility_date": "2026-05-18",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
-  // Flue generates one DO class per agent file: src/agents/museum.ts -> FlueMuseumAgent.
-  // FlueRegistry is always present. NEVER edit a deployed migration tag; append a new one.
+  // Flue generates one DO class per agent file: src/agents/museum.ts -> FlueMuseumAgent,
+  // src/agents/fire.ts -> FlueFireAgent. FlueRegistry is always present.
+  // NEVER edit a deployed migration tag; append a new one.
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["FlueRegistry", "FlueMuseumAgent"] }
+    { "tag": "v1", "new_sqlite_classes": ["FlueRegistry", "FlueMuseumAgent"] },
+    { "tag": "v2", "new_sqlite_classes": ["FlueFireAgent"] }
   ],
-  "routes": [{ "pattern": "museum.cells.md", "custom_domain": true }]
+  // Hourly Cron Trigger -> src/cloudflare.ts scheduled(): rebuild each fire watcher's page.
+  "triggers": { "crons": ["0 * * * *"] },
+  "routes": [
+    { "pattern": "museum.cells.md", "custom_domain": true },
+    { "pattern": "fire.cells.md", "custom_domain": true }
+  ]
   // secrets via `wrangler secret put`; vars (TURSO_ORG/GROUP/CELL_BASE_DB) can go in a [vars] block or secrets.
 }

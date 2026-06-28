@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fire Agent — Design</title>
+<style>
+  :root{
+    --ink:#1a1d24; --muted:#5c6470; --line:#e3e6eb; --bg:#fbfcfd; --card:#fff;
+    --accent:#d1491c; --accent-soft:#fdeee7; --good:#1a7f4b; --good-soft:#e6f5ec;
+    --warn:#9a6700; --warn-soft:#fff4d6; --wa:#25d366; --wa-bg:#e5ddd5; --wa-dk:#075e54;
+    --purple:#6f42c1; --purple-soft:#f1ebfb;
+    --code-bg:#f4f6f9; --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.55;font-size:16px}
+  .wrap{max-width:920px;margin:0 auto;padding:48px 28px 96px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:22px;margin-bottom:34px}
+  .kicker{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  h1{font-size:42px;line-height:1.05;margin:.18em 0 .12em;letter-spacing:-.02em}
+  .sub{font-size:19px;color:var(--muted);max-width:680px}
+  .meta{margin-top:14px;font-size:13px;color:var(--muted);font-family:var(--mono)}
+  h2{font-size:26px;margin:52px 0 8px;letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px}
+  h2 .n{font-size:15px;color:var(--accent);font-family:var(--mono);font-weight:700}
+  h3{font-size:18px;margin:26px 0 6px}
+  p{margin:10px 0}
+  .lede{font-size:18px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);
+    border-radius:10px;padding:20px 24px;margin:24px 0}
+  .lede b{color:var(--ink)}
+  code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1.5px 6px;border-radius:5px}
+  pre{background:#0f1419;color:#e6edf3;border-radius:10px;padding:18px 20px;overflow-x:auto;font-size:13px;line-height:1.5}
+  pre code{background:none;padding:0;color:inherit;font-size:13px}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;background:var(--card)}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f0f3f7;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  td code{font-size:.85em}
+  .grid{display:grid;gap:16px;margin:20px 0}
+  .cols-2{grid-template-columns:1fr 1fr}.cols-3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:760px){.cols-2,.cols-3{grid-template-columns:1fr}.flow-row{flex-direction:column}.split{flex-direction:column}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .card h4{margin:0 0 6px;font-size:15px}
+  .card p{margin:4px 0;font-size:14px;color:var(--muted)}
+  .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
+    padding:3px 9px;border-radius:20px;vertical-align:middle}
+  .pill.ok{background:var(--good-soft);color:var(--good)}
+  .pill.todo{background:var(--warn-soft);color:var(--warn)}
+  .pill.opt{background:#eef0f3;color:var(--muted)}
+  .pill.new{background:var(--accent-soft);color:var(--accent)}
+  ul{margin:8px 0;padding-left:22px}li{margin:4px 0}
+  .flow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px;margin:24px 0}
+  .flow-row{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+  .node{border:2px solid var(--ink);border-radius:10px;padding:12px 16px;text-align:center;background:#fff;min-width:120px}
+  .node .t{font-weight:700;font-size:14px}.node .d{font-size:11px;color:var(--muted);margin-top:2px}
+  .node.db{border-color:var(--good);background:var(--good-soft)}
+  .node.agent{border-color:var(--accent);background:var(--accent-soft)}
+  .node.ext{border-style:dashed;border-color:var(--muted)}
+  .arr{font-size:22px;color:var(--muted);font-weight:700}
+  .split{display:flex;gap:30px;align-items:flex-start;margin:24px 0}
+  .split .txt{flex:1}
+  /* phone mockup */
+  .phone{flex:0 0 320px;margin:0 auto;width:320px;border:11px solid #11151c;border-radius:38px;
+    box-shadow:0 18px 50px rgba(0,0,0,.22);overflow:hidden;background:#000}
+  .phone .scr{height:600px;overflow-y:auto;background:#0e1116}
+  .notch{height:26px;background:#11151c;border-radius:0 0 16px 16px;width:140px;margin:0 auto}
+  /* the informer itself (mobile-first dark) */
+  .inf{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#f3f5f8;padding:14px 14px 30px}
+  .inf .hdr{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:4px}
+  .inf .loc{font-size:19px;font-weight:800;letter-spacing:-.01em}
+  .inf .upd{font-size:10px;color:#7c8694;text-transform:uppercase;letter-spacing:.06em}
+  .status{border-radius:16px;padding:16px;margin:12px 0;text-align:center;font-weight:800}
+  .status.clear{background:linear-gradient(135deg,#14532d,#166534);color:#d7f5e1}
+  .status.watch{background:linear-gradient(135deg,#854d0e,#a16207);color:#fff1cf}
+  .status.alert{background:linear-gradient(135deg,#7f1d1d,#b91c1c);color:#fee2e2}
+  .status .big{font-size:30px;display:block;line-height:1.1}
+  .status .sm{font-size:12px;font-weight:600;opacity:.9;margin-top:3px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .tile{background:#171c24;border:1px solid #222a35;border-radius:13px;padding:13px}
+  .tile .k{font-size:10px;color:#8b95a3;text-transform:uppercase;letter-spacing:.07em}
+  .tile .v{font-size:24px;font-weight:800;margin-top:3px}
+  .tile .u{font-size:11px;color:#8b95a3}
+  .aqi{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:800;margin-top:6px}
+  .aqi.g{background:#14532d;color:#bbf7d0}.aqi.m{background:#854d0e;color:#fde9b8}.aqi.u{background:#7f1d1d;color:#fecaca}
+  .fire{background:#171c24;border:1px solid #222a35;border-left:4px solid var(--accent);
+    border-radius:11px;padding:12px;margin:9px 0}
+  .fire .nm{font-weight:800;font-size:15px}
+  .fire .meta{font-size:12px;color:#9aa4b2;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+  .fire .dist{color:#f3f5f8;font-weight:700}
+  .barwrap{height:6px;background:#2a323d;border-radius:4px;margin-top:8px;overflow:hidden}
+  .bar{height:100%;background:#ef7f4f}
+  .sech{font-size:12px;color:#8b95a3;text-transform:uppercase;letter-spacing:.08em;margin:18px 0 2px;font-weight:700}
+  .free{font-size:13px;color:#c7ced8;background:#141922;border:1px dashed #2a323d;border-radius:10px;padding:11px;margin-top:10px}
+  .foot{font-size:10px;color:#6b7480;text-align:center;margin-top:18px}
+  .legend{font-size:13px;color:var(--muted);margin-top:8px}
+  .tag{display:inline-block;background:#eef0f3;color:var(--muted);font-family:var(--mono);font-size:11px;
+    padding:2px 7px;border-radius:5px;margin:2px 3px 2px 0}
+  .tag.comp{background:var(--accent-soft);color:var(--accent)}
+  .note{font-size:13px;color:var(--muted);font-style:italic}
+  ol.steps{counter-reset:s;list-style:none;padding-left:0}
+  ol.steps>li{counter-increment:s;position:relative;padding:6px 0 6px 38px;border-bottom:1px solid var(--line)}
+  ol.steps>li::before{content:counter(s);position:absolute;left:0;top:6px;width:26px;height:26px;border-radius:50%;
+    background:var(--ink);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="kicker">Fleet Agents · Design Spec</div>
+  <h1>🔥 Fire Agent</h1>
+  <p class="sub">A WhatsApp companion that watches wildfires &amp; smoke around your location, and republishes a phone-first webpage every hour — built by an agent loop, not a static template.</p>
+  <div class="meta">specs/fire-agent-design.html · 2026-06-28 · sibling to the Museum agent on the m4all platform</div>
+</header>
+
+<div class="lede">
+  <b>The one-paragraph version.</b> M4all is already a multi-agent platform — Flue generates one Durable Object + route per file in <code>src/agents/</code>. The Fire Agent is a <i>second</i> agent on that same platform. You text it your location once; it remembers it. You can chat with it any time ("any fires near me?", "is the smoke getting worse?"). Separately, <b>every hour a cron trigger wakes the agent up</b>, it pulls fresh fire + air-quality + wind data for your spot, and <b>writes a fresh mobile-first HTML page</b> to its own filesystem — served at your private URL. The page has prebuilt styled components the agent drops in, plus room to free-form whatever matters that hour. No API keys required for v1.
+</div>
+
+<h2><span class="n">01</span> What's already here vs. what's new</h2>
+<p>Almost all the hard infrastructure exists from the Museum agent. The Fire Agent reuses it.</p>
+<table>
+  <tr><th>Capability</th><th>Status</th><th>Notes</th></tr>
+  <tr><td>Per-user isolated storage + "filesystem memory"</td><td><span class="pill ok">reuse</span></td><td>Each conversation gets its own Turso DB; agent reads/writes files like <code>/MEMORY.md</code></td></tr>
+  <tr><td>WhatsApp in/out (Telnyx)</td><td><span class="pill ok">reuse</span></td><td>Same webhook + <code>post_whatsapp_message</code> tool</td></tr>
+  <tr><td>Multi-agent routing (one DO per agent file)</td><td><span class="pill ok">reuse</span></td><td>Add <code>src/agents/fire.ts</code> → Flue makes <code>FlueFireAgent</code></td></tr>
+  <tr><td><b>Fire / smoke / wind data tools</b></td><td><span class="pill new">new</span></td><td>3 keyless HTTP tools — NIFC, Open-Meteo AQ, Open-Meteo weather</td></tr>
+  <tr><td><b>Hourly agent loop (cron)</b></td><td><span class="pill new">new</span></td><td>Cloudflare Cron Trigger → render tick per watched location</td></tr>
+  <tr><td><b>Published webpage</b></td><td><span class="pill new">new</span></td><td>First frontend on the platform. Agent writes <code>/public/index.html</code>; worker serves it</td></tr>
+  <tr><td><b>"Watchers" registry + render dispatch</b></td><td><span class="pill new">new</span></td><td>Small table of who-watches-where so cron knows whom to refresh</td></tr>
+  <tr><td>Inbound routing by business number</td><td><span class="pill todo">tweak</span></td><td>Webhook currently hardcodes museum; route Fire's WhatsApp number → Fire agent</td></tr>
+</table>
+
+<h2><span class="n">02</span> The two loops</h2>
+<div class="grid cols-2">
+  <div class="card">
+    <h4>🗣 Reactive loop — chat</h4>
+    <p>You message the Fire number. Webhook → <code>FlueFireAgent</code> DO for your conversation. It reads <code>/MEMORY.md</code> + <code>/LOCATION.json</code>, calls data tools as needed, replies via <code>post_whatsapp_message</code>. Sharing a WhatsApp location updates your watched spot. Identical mechanics to the Museum agent.</p>
+  </div>
+  <div class="card">
+    <h4>⏰ Proactive loop — the hourly informer</h4>
+    <p>A Cloudflare Cron Trigger fires <code>0 * * * *</code>. The worker's <code>scheduled()</code> handler reads the watchers table and <code>dispatch()</code>es a <code>__render__</code> tick to each watcher's DO. The agent fetches fresh data and calls <code>publish_page(bodyHtml)</code>, which wraps its HTML in the mobile shell and writes <code>/public/index.html</code>.</p>
+  </div>
+</div>
+
+<div class="flow">
+  <div class="flow-row">
+    <div class="node ext"><div class="t">Cron 0 * * * *</div><div class="d">Cloudflare trigger</div></div>
+    <div class="arr">→</div>
+    <div class="node"><div class="t">scheduled()</div><div class="d">iterate watchers</div></div>
+    <div class="arr">→</div>
+    <div class="node agent"><div class="t">FlueFireAgent</div><div class="d">__render__ tick</div></div>
+    <div class="arr">→</div>
+    <div class="node ext"><div class="t">NIFC + Open-Meteo</div><div class="d">fires · AQI · wind</div></div>
+  </div>
+  <div class="flow-row" style="margin-top:14px">
+    <div class="node agent"><div class="t">publish_page()</div><div class="d">body → mobile shell</div></div>
+    <div class="arr">→</div>
+    <div class="node db"><div class="t">/public/index.html</div><div class="d">in user's Turso FS</div></div>
+    <div class="arr">→</div>
+    <div class="node"><div class="t">GET fire.cells.md/p/:slug</div><div class="d">worker serves it</div></div>
+    <div class="arr">→</div>
+    <div class="node ext"><div class="t">📱 your phone</div></div>
+  </div>
+</div>
+
+<h2><span class="n">03</span> The informer — what it looks like</h2>
+<div class="split">
+  <div class="txt">
+    <p>Dark, phone-first, glanceable in two seconds. The agent doesn't write raw HTML from scratch each hour — it composes <b>prebuilt components</b> (styled CSS classes baked into the shell) and free-forms the narrative bits around them.</p>
+    <h3>Prebuilt components</h3>
+    <p>Documented in the agent's instructions; it fills them with tool data:</p>
+    <div>
+      <span class="tag comp">.status</span><span class="tag comp">.tile</span><span class="tag comp">.aqi badge</span>
+      <span class="tag comp">.fire card</span><span class="tag comp">.bar (containment)</span><span class="tag comp">.sech</span>
+    </div>
+    <h3>Free-form zone</h3>
+    <p>Below the components, the agent writes whatever the hour calls for in plain HTML inside the shell: a one-line "what changed since last hour", a smoke-drift note from wind direction, a practical heads-up ("RH down to 12%, gusts to 30mph — red-flag conditions"). The shell's CSS keeps it on-brand no matter what it writes.</p>
+    <p class="legend">The <code>publish_page</code> tool owns <code>&lt;head&gt;</code>, viewport, and CSS — the agent can't break the chrome; it only supplies the body.</p>
+  </div>
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="scr">
+      <div class="inf">
+        <div class="hdr"><div class="loc">Paonia, CO</div><div class="upd">Updated 2:00 PM</div></div>
+        <div class="status watch">
+          <span class="big">⚠ Stay aware</span>
+          <span class="sm">1 fire within 30 mi · smoke possible tonight</span>
+        </div>
+        <div class="row2">
+          <div class="tile"><div class="k">Air quality</div><div class="v">68</div><div class="u">US AQI · PM2.5</div><span class="aqi m">Moderate</span></div>
+          <div class="tile"><div class="k">Wind</div><div class="v">14<span class="u"> mph</span></div><div class="u">WSW → toward you</div></div>
+        </div>
+        <div class="sech">Nearest fires</div>
+        <div class="fire">
+          <div class="nm">Bucktail Fire</div>
+          <div class="meta"><span class="dist">18 mi SW</span><span>1,240 ac</span><span>35% contained</span><span>since Jun 24</span></div>
+          <div class="barwrap"><div class="bar" style="width:35%"></div></div>
+        </div>
+        <div class="fire" style="border-left-color:#9aa4b2">
+          <div class="nm">Lone Cone</div>
+          <div class="meta"><span class="dist">41 mi SW</span><span>320 ac</span><span>80% contained</span><span>since Jun 21</span></div>
+          <div class="barwrap"><div class="bar" style="width:80%;background:#5fae7f"></div></div>
+        </div>
+        <div class="sech">Worth knowing</div>
+        <div class="free">Wind shifts WSW after sunset — Bucktail smoke may settle into the valley overnight. RH dropping to 14%. If you're sensitive, close up before dark. No evacuation orders for Delta County as of this update.</div>
+        <div class="foot">Fire Agent · auto-rebuilt hourly · data: NIFC + Open-Meteo · not an official source</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2><span class="n">04</span> Data sources <span class="pill ok" style="margin-left:8px">keyless v1</span></h2>
+<table>
+  <tr><th>Tool</th><th>Source</th><th>Returns</th></tr>
+  <tr><td><code>fires_nearby(lat,lon,radius)</code></td><td>NIFC WFIGS ArcGIS (public Feature Service)</td><td>Named incidents: distance, acres, % contained, discovery date</td></tr>
+  <tr><td><code>air_quality(lat,lon)</code></td><td>Open-Meteo Air-Quality API</td><td>Current PM2.5, US AQI, next-24h trend</td></tr>
+  <tr><td><code>fire_weather(lat,lon)</code></td><td>Open-Meteo Forecast API</td><td>Wind speed/dir, gusts, temp, RH → smoke-drift &amp; red-flag context</td></tr>
+</table>
+<p class="note">All three are free, keyless, CORS-open HTTP JSON. NASA FIRMS satellite hotspots (needs a free MAP_KEY) is a noted upgrade path if you later want raw thermal detections, not just named incidents.</p>
+
+<h2><span class="n">05</span> Files &amp; changes</h2>
+<div class="grid cols-2">
+  <div class="card"><h4>New files</h4>
+    <p><code>src/agents/fire.ts</code> — the agent (mirror of museum.ts)</p>
+    <p><code>src/tools/fire.ts</code> — 3 data tools + <code>publish_page</code></p>
+    <p><code>src/fire/sources.ts</code> — NIFC + Open-Meteo fetchers + geo distance</p>
+    <p><code>src/fire/shell.ts</code> — mobile HTML shell + component CSS</p>
+    <p><code>src/fire/watchers.ts</code> — watchers table + slug lookup</p>
+    <p><code>src/prompts.ts</code> → add <code>FIRE_INSTRUCTIONS</code></p>
+  </div>
+  <div class="card"><h4>Edits</h4>
+    <p><code>wrangler.jsonc</code> — migration <code>v2</code> adds <code>FlueFireAgent</code>; add <code>triggers.crons</code>; add <code>fire.cells.md</code> route</p>
+    <p><code>src/app.ts</code> — export <code>scheduled()</code>; mount <code>GET /p/:slug</code> page route + hostname serving</p>
+    <p><code>src/channels/telnyx.ts</code> — route inbound by business number (Fire# → fire, else museum)</p>
+  </div>
+</div>
+
+<h2><span class="n">06</span> Memory</h2>
+<p>Reuses the Museum agent's per-user filesystem. Two files in each watcher's Turso DB:</p>
+<ul>
+  <li><code>/LOCATION.json</code> — <code>{ lat, lon, label }</code>. Set when you share a location or name a place. This is what the hourly loop watches.</li>
+  <li><code>/MEMORY.md</code> — durable preferences the agent learns and writes back: "asthmatic, very smoke-sensitive", "has livestock — cares about evac routes", "only wants pings for fires &lt;20mi". Read on every chat <i>and</i> every render so the page is personalized.</li>
+</ul>
+
+<h2><span class="n">07</span> Open items for you (deploy-time)</h2>
+<ol class="steps">
+  <li><b>A WhatsApp number for Fire.</b> Museum's number routes to museum. Fire needs its own Telnyx WhatsApp number (you have <code>provision-whatsapp</code> already). Set <code>FIRE_WHATSAPP_FROM</code>.</li>
+  <li><b><code>fire.cells.md</code> DNS</b> at the Cloudflare/cells edge (the <code>cf</code> CLI), pointing at this worker.</li>
+  <li><b>Default watch location</b> — I'll seed it to Paonia, CO for first-run testing; you re-point by sharing a location in WhatsApp.</li>
+</ol>
+<p class="note">None of these block building &amp; testing the agent end-to-end locally (Vitest + a local render). They're the last-mile to go live on your phone.</p>
+
+<h2><span class="n">08</span> Scope guardrails <span class="pill opt" style="margin-left:8px">ponytail</span></h2>
+<ul>
+  <li><b>No WhatsApp push alerts in v1.</b> The hourly <i>webpage</i> is the proactive channel. Unprompted "🔥 new fire 8mi away" texts are a clean follow-up once thresholds are tuned — deliberately deferred to avoid alert-spam tuning now.</li>
+  <li><b>One worker, not a separate deploy.</b> Fire lives in the same <code>m4all-agent</code> worker as Museum. Splitting into per-agent workers is a later call if the fleet grows.</li>
+  <li><b>No map tiles / JS in the informer.</b> Static server-rendered HTML + CSS only — fast, cacheable, unbreakable on a phone. A real map is a later upgrade.</li>
+</ul>
+
+</div>
+</body>
+</html>

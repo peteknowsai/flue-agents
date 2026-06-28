@@ -67,10 +67,15 @@ async function webhookHandler(c: Context): Promise<Response> {
         ? ((toVal[0] as Record<string, unknown>)?.phone_number as string)
         : ((toVal as Record<string, unknown>)?.phone_number as string);
   const businessNumber = e164(toNum ?? '') || e164(env.TELNYX_WHATSAPP_FROM ?? '');
-  const text = extractUserText(payload);
+  // Route by which of our WhatsApp numbers the user texted. Fire has its own number; everything
+  // else falls through to the museum agent (the original, default tenant on this worker).
+  const isFire = !!env.FIRE_WHATSAPP_FROM && businessNumber === e164(env.FIRE_WHATSAPP_FROM);
+  const text = isFire
+    ? extractUserText(payload, (lat, lon, where) => `I'm at ${lat},${lon}${where ? ` (${where})` : ''}. Watch this spot for fires and smoke.`)
+    : extractUserText(payload);
 
   console.log(
-    `telnyx wa inbound: type=${payload.type} dir=${payload.direction} from=${userNumber} to=${businessNumber} text=${JSON.stringify(text)}`,
+    `telnyx wa inbound: agent=${isFire ? 'fire' : 'museum'} from=${userNumber} to=${businessNumber} text=${JSON.stringify(text)}`,
   );
 
   if (!userNumber || !businessNumber || !text) {
@@ -78,8 +83,10 @@ async function webhookHandler(c: Context): Promise<Response> {
     return c.json({ ok: true });
   }
 
-  const museumAgent = (await import('../agents/museum')).default;
-  await dispatch(museumAgent, { id: conversationKey({ businessNumber, userNumber }), input: text });
+  const agent = isFire
+    ? (await import('../agents/fire')).default
+    : (await import('../agents/museum')).default;
+  await dispatch(agent, { id: conversationKey({ businessNumber, userNumber }), input: text });
   return c.json({ ok: true });
 }
 

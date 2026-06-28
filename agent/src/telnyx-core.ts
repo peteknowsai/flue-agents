@@ -42,7 +42,13 @@ export function parseConversationKey(key: string): TelnyxWaRef {
 //   - text        -> body.text.body  (WhatsApp)  | payload.text (SMS fallback)
 //   - location    -> body.location {latitude, longitude, name, address}
 //   - interactive -> body.interactive.button_reply/list_reply.title
-export function extractUserText(payload: unknown): string {
+// A shared WhatsApp location becomes a text line for the agent. Different agents want a different
+// ask appended, so callers may pass a builder; the default keeps the museum phrasing (and its test).
+export type LocationPrompt = (lat: number | string, lon: number | string, where: string) => string;
+const MUSEUM_LOCATION_PROMPT: LocationPrompt = (lat, lon, where) =>
+  `I'm at ${lat},${lon}${where ? ` (${where})` : ''}. What Museums for All spots are near me?`;
+
+export function extractUserText(payload: unknown, locationPrompt: LocationPrompt = MUSEUM_LOCATION_PROMPT): string {
   const p = (payload ?? {}) as Record<string, unknown>;
   const body = (p.body && typeof p.body === 'object' ? p.body : {}) as Record<string, unknown>;
   const msgText = (body.text ?? {}) as Record<string, unknown>;
@@ -51,7 +57,7 @@ export function extractUserText(payload: unknown): string {
   const loc = (body.location ?? p.location) as Record<string, unknown> | undefined;
   if (loc && loc.latitude != null && loc.longitude != null) {
     const where = [loc.name, loc.address].filter(Boolean).join(', ');
-    return `I'm at ${loc.latitude},${loc.longitude}${where ? ` (${where})` : ''}. What Museums for All spots are near me?`;
+    return locationPrompt(loc.latitude as number | string, loc.longitude as number | string, where);
   }
   const interactive = (body.interactive ?? {}) as Record<string, unknown>;
   const btn = (interactive.button_reply ?? interactive.list_reply ?? {}) as Record<string, unknown>;

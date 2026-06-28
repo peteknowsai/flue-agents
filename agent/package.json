@@ -5,7 +5,8 @@
   "scripts": {
     "test": "vitest run",
     "deploy": "wrangler deploy",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "render": "esbuild scripts/render.ts --bundle --platform=node --format=esm | node --input-type=module"
   },
   "dependencies": {
     "@flue/runtime": "^1.0.0-beta.2",

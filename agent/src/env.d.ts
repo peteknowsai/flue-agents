@@ -7,6 +7,9 @@ declare namespace Cloudflare {
     AI_GATEWAY_TOKEN?: string;
     AUTH_PASSWORD: string;
     MUSEUM_MODEL?: string;
+    FIRE_MODEL?: string;
+    FIRE_WHATSAPP_FROM?: string; // Fire agent's own WhatsApp business number (E.164)
+    FIRE_PAGE_BASE?: string; // public base for the informer, default https://fire.cells.md
     MUSEUMS_DB_URL: string;
     MUSEUMS_DB_TOKEN: string;
     TURSO_PLATFORM_TOKEN: string;
