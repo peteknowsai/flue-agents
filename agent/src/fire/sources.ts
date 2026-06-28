@@ -201,6 +201,19 @@ export async function reverseGeocode(lat: number, lon: number, f: typeof fetch =
   }
 }
 
+// IANA timezone for a point (Open-Meteo, keyless) — used to set a watcher's quiet hours in its own
+// local time. Soft-fails to null so the caller can default to America/Denver.
+export async function fetchTimezone(lat: number, lon: number, f: typeof fetch = fetch): Promise<string | null> {
+  try {
+    const res = await f(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&timezone=auto`);
+    if (!res.ok) return null;
+    const tz = ((await res.json()) as { timezone?: string }).timezone;
+    return typeof tz === 'string' ? tz : null;
+  } catch {
+    return null;
+  }
+}
+
 // One call: everything the informer needs for a point. Three upstreams concurrently, then label the
 // nearest few fires with their nearest town so the page can say *where*, not just how far.
 export async function fetchFireData(lat: number, lon: number, f: typeof fetch = fetch): Promise<FireData> {

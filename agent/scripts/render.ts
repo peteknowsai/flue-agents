@@ -24,6 +24,7 @@ const html = renderPage({
   summary: v.summary,
   body: composeBody(data, v),
   waLink: 'https://wa.me/15555550123',
+  refreshPath: '/p/preview/refresh',
 });
 const out = resolve(process.cwd(), 'fire-render.html');
 writeFileSync(out, html);

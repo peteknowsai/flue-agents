@@ -6,7 +6,7 @@
 import { defineTool, type ToolDefinition } from '@flue/runtime';
 import type { Client } from '@libsql/client';
 import * as v from 'valibot';
-import { fetchFireData, type FireData } from '../fire/sources';
+import { fetchFireData, fetchTimezone, type FireData } from '../fire/sources';
 import { buildBlocks, computeVerdict, type Tier } from '../fire/compose';
 import { renderPage } from '../fire/shell';
 import { ensureWatchers, upsertWatcher } from '../fire/watchers';
@@ -85,7 +85,8 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
       const { lat, lon, label } = input as StoredLocation;
       await writeFile(deps.agentDb, '/LOCATION.json', JSON.stringify({ lat, lon, label }));
       await ensureWatchers(deps.registry);
-      await upsertWatcher(deps.registry, { conversationKey: deps.conversationKey, lat, lon, label });
+      const tz = (await fetchTimezone(lat, lon)) ?? 'America/Denver';
+      await upsertWatcher(deps.registry, { conversationKey: deps.conversationKey, lat, lon, label, tz });
       return `Now watching ${label} (${lat.toFixed(3)}, ${lon.toFixed(3)}). Their live page: ${await pageUrlFor()}`;
     },
   });
@@ -184,6 +185,8 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
       const i = input as { tier: Tier; headline: string; summary: string; body: string; label?: string };
       const loc = await storedLocation(deps.agentDb);
       const placeLabel = i.label || loc?.label || 'Your area';
+      const { slugFor } = await import('../fire/watchers');
+      const slug = await slugFor(deps.conversationKey);
       const html = renderPage({
         placeLabel,
         title: `${placeLabel.split(',')[0]} fire watch`,
@@ -193,6 +196,7 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
         summary: i.summary,
         body: i.body,
         waLink: deps.waLink,
+        refreshPath: `/p/${slug}/refresh`,
       });
       await writeFile(deps.agentDb, '/public/index.html', html);
       return `Published. Live at ${await pageUrlFor()}`;

@@ -11,8 +11,9 @@
     { "tag": "v1", "new_sqlite_classes": ["FlueRegistry", "FlueMuseumAgent"] },
     { "tag": "v2", "new_sqlite_classes": ["FlueFireAgent"] }
   ],
-  // Hourly Cron Trigger -> src/cloudflare.ts scheduled(): rebuild each fire watcher's page.
-  "triggers": { "crons": ["0 * * * *"] },
+  // Cron every 2 hours -> src/cloudflare.ts scheduled(): rebuild each fire watcher's page,
+  // skipping each watcher's local quiet hours (10pm-8am). Manual in-app refresh bypasses it.
+  "triggers": { "crons": ["0 */2 * * *"] },
   "routes": [
     { "pattern": "museum.cells.md", "custom_domain": true },
     { "pattern": "fire.cells.md", "custom_domain": true }

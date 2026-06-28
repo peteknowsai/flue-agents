@@ -15,6 +15,7 @@ export interface PageInput {
   summary: string;
   body: string; // trusted HTML (composer or agent)
   waLink?: string; // wa.me deep link to chat the agent
+  refreshPath?: string; // POST target for the in-app "refresh now" button (rate-limited server-side)
 }
 
 const esc = (s: string) =>
@@ -110,7 +111,12 @@ img{max-width:100%;height:auto;display:block}
 .hero img,.radar img{border-radius:0}
 .hero .cap{font-size:12.5px;color:var(--ink2);padding:8px 12px;background:var(--bg2)}
 canvas{max-width:100%;display:block;border-radius:16px;margin-top:11px}
-footer{margin-top:30px;text-align:center;font-size:12.5px;color:var(--mut);line-height:1.7}
+.refresh{margin-top:22px;text-align:center}
+.refresh button{font:inherit;font-size:14px;font-weight:700;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:11px 22px;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .15s ease-out}
+.refresh button:active{background:var(--surface2)}
+footer{margin-top:24px;text-align:center;font-size:12.5px;color:var(--mut);line-height:1.7}
 footer a{color:var(--accent);text-decoration:none;font-weight:600;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
 footer .src{display:block;margin-top:4px;color:var(--mut)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -128,8 +134,9 @@ footer .src{display:block;margin-top:4px;color:var(--mut)}
     <p>${esc(p.summary)}</p>
   </section>
   ${p.body}
+  ${p.refreshPath ? `<form class="refresh" method="post" action="${esc(p.refreshPath)}"><button type="submit">↻ Refresh now</button></form>` : ''}
   <footer>
-    Rebuilt every hour by your Fire Agent · ${wa}<br>
+    Updates every 2 hours (quiet 10pm–8am) · ${wa}<br>
     <span class="src">Data: NIFC incidents · Open-Meteo air &amp; weather · not an official emergency source</span>
   </footer>
 </main>

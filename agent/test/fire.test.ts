@@ -3,6 +3,7 @@ import { compass, bearingTo, aqiCategory, fetchFiresNear, type FireData, type Fi
 import { computeVerdict, isRedFlag, composeBody } from '../src/fire/compose';
 import { renderRadar } from '../src/fire/radar';
 import { renderPage } from '../src/fire/shell';
+import { isQuietHour, canTrigger, localHour } from '../src/fire/watchers';
 
 function fire(over: Partial<FireRow>): FireRow {
   return { name: 'Bucktail Fire', miles: 10, bearing: 'SW', bearingDeg: 225, place: 'Marble', lat: 0, lon: 0, acres: 900, contained: 20, discovered: '2026-06-24', ...over };
@@ -117,6 +118,26 @@ describe('renderRadar', () => {
     const svg = renderRadar(d({ fires: [fire({ name: '<x> Fire', place: '<y>', miles: 20 })] }));
     expect(svg).not.toContain('<x>');
     expect(svg).toContain('&lt;x&gt;');
+  });
+});
+
+describe('scheduling rules', () => {
+  // America/Denver in late June is MDT (UTC-6).
+  it('localHour converts to the watcher local time', () => {
+    expect(localHour('America/Denver', new Date('2026-06-28T20:00:00Z'))).toBe(14); // 2pm
+    expect(localHour('America/Denver', new Date('2026-06-28T04:00:00Z'))).toBe(22); // 10pm
+  });
+  it('isQuietHour blocks 10pm-8am local, allows the day', () => {
+    expect(isQuietHour('America/Denver', new Date('2026-06-28T04:00:00Z'))).toBe(true); // 10pm
+    expect(isQuietHour('America/Denver', new Date('2026-06-28T13:00:00Z'))).toBe(true); // 7am
+    expect(isQuietHour('America/Denver', new Date('2026-06-28T14:00:00Z'))).toBe(false); // 8am — awake
+    expect(isQuietHour('America/Denver', new Date('2026-06-28T20:00:00Z'))).toBe(false); // 2pm
+  });
+  it('canTrigger enforces at most one manual refresh per hour', () => {
+    const now = new Date('2026-06-28T20:00:00Z');
+    expect(canTrigger(null, now)).toBe(true);
+    expect(canTrigger('2026-06-28T19:50:00Z', now)).toBe(false); // 10 min ago
+    expect(canTrigger('2026-06-28T18:30:00Z', now)).toBe(true); // 90 min ago
   });
 });
 
