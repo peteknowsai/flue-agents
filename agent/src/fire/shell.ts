@@ -16,6 +16,7 @@ export interface PageInput {
   body: string; // trusted HTML (composer or agent)
   waLink?: string; // wa.me deep link to chat the agent
   refreshPath?: string; // POST target for the in-app "refresh now" button (rate-limited server-side)
+  tz?: string; // IANA tz to stamp "Updated" in the watcher's LOCAL time (worker runs in UTC)
 }
 
 const esc = (s: string) =>
@@ -24,15 +25,16 @@ const esc = (s: string) =>
 const TIER_GLYPH: Record<Tier, string> = { clear: '✓', elevated: '▲', alert: '■' };
 const TIER_WORD: Record<Tier, string> = { clear: 'All clear', elevated: 'Elevated fire danger', alert: 'Active threat' };
 
-function stamp(iso: string): string {
+function stamp(iso: string, tz?: string): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const opts = tz ? { timeZone: tz } : {};
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...opts });
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...opts });
   return `${time}|${date}`;
 }
 
 export function renderPage(p: PageInput): string {
-  const [time, date] = stamp(p.builtAtISO).split('|');
+  const [time, date] = stamp(p.builtAtISO, p.tz).split('|');
   const builtMs = Date.parse(p.builtAtISO);
   const wa = p.waLink
     ? `<a href="${esc(p.waLink)}">text it on WhatsApp</a>`

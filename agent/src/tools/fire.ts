@@ -170,6 +170,7 @@ export function makeFireTools(slug: string): ToolDefinition[] {
         body: i.body,
         waLink: waFrom ? `https://wa.me/${waFrom}` : undefined,
         refreshPath: `/p/${slug}/refresh`,
+        tz: loc?.tz,
       });
       writeFile(fireSql(), '/public/index.html', html);
       return `Published. Live at ${pageUrl()}`;

@@ -155,4 +155,10 @@ describe('renderPage shell', () => {
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&lt;img');
   });
+  it('stamps "Updated" in the watcher local time, not UTC', () => {
+    // 2026-06-29T00:16Z is 6:16 PM Jun 28 in Denver (MDT = UTC-6).
+    const html = renderPage({ ...base, tier: 'clear', headline: 'x', builtAtISO: '2026-06-29T00:16:00Z', tz: 'America/Denver' });
+    expect(html).toContain('6:16');
+    expect(html).toContain('Jun 28');
+  });
 });
