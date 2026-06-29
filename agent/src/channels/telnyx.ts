@@ -83,10 +83,21 @@ async function webhookHandler(c: Context): Promise<Response> {
     return c.json({ ok: true });
   }
 
-  const agent = isFire
-    ? (await import('../agents/fire')).default
-    : (await import('../agents/museum')).default;
-  await dispatch(agent, { id: conversationKey({ businessNumber, userNumber }), input: text });
+  const ck = conversationKey({ businessNumber, userNumber });
+  if (isFire) {
+    // Fire watcher = one DO, addressed by an opaque slug = hash(conversationKey). Remember where to
+    // reply, then admit the message into that DO's session. (No Turso, no registry.)
+    const { getAgentByName } = await import('agents');
+    const { slugFor } = await import('../fire/brain');
+    const slug = await slugFor(ck);
+    const ns = (env as unknown as { FLUE_FIRE_AGENT: Parameters<typeof getAgentByName>[0] }).FLUE_FIRE_AGENT;
+    const stub = (await getAgentByName(ns, slug)) as unknown as { setReply(o: { biz: string; user: string }): Promise<void> };
+    await stub.setReply({ biz: businessNumber, user: userNumber });
+    await dispatch({ agent: 'fire', id: slug, input: text });
+  } else {
+    const museumAgent = (await import('../agents/museum')).default;
+    await dispatch(museumAgent, { id: ck, input: text });
+  }
   return c.json({ ok: true });
 }
 

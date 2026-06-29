@@ -1,13 +1,9 @@
-import { createAgent, bash, type AgentRouteHandler, type ToolDefinition } from '@flue/runtime';
-import { Bash } from 'just-bash';
-import { createClient } from '@libsql/client/web';
-import { ensureFilesSchema } from '../fs/agentDb';
-import { ensureRegistry, getOrCreateAgentDb } from '../fs/provision';
-import { TursoFs } from '../fs/tursoFs';
+import { defineAgent, dispatch, type AgentRouteHandler } from '@flue/runtime';
+import { extend, getDurableObjectIdentity, type CloudflareAgentLike } from '@flue/runtime/cloudflare';
+import { fireFs, ensureFiles, readFile, writeFile, isQuietHour, canTrigger, type Sql } from '../fire/brain';
 import { makeFireTools } from '../tools/fire';
 import { FIRE_INSTRUCTIONS } from '../prompts';
 import { checkKey } from '../auth';
-import { digits } from '../telnyx-core';
 
 export const route: AgentRouteHandler = async (c, next) => {
   const { env } = await import('cloudflare:workers');
@@ -15,46 +11,63 @@ export const route: AgentRouteHandler = async (c, next) => {
   return next();
 };
 
-export default createAgent(async (ctx) => {
-  const conversationKey = ctx.id; // the :id from /agents/fire/:id (a telnyx wa conversation key)
-  const { env } = (await import('cloudflare:workers')) as { env: Cloudflare.Env };
+// One fire watcher = one Durable Object. Its state + memory + published page live in the DO's own
+// SQLite (src/fire/brain.ts) — no Turso. ctx.id is the DO instance name AND the public page slug.
+export default defineAgent((ctx) => ({
+  model: 'google/gemini-3.5-flash',
+  thinkingLevel: 'low',
+  instructions: FIRE_INSTRUCTIONS,
+  tools: makeFireTools(ctx.id),
+  sandbox: fireFs(),
+}));
 
-  // This conversation's own Turso DB -> its filesystem (memory + the published page live here).
-  const registry = createClient({ url: env.MUSEUMS_DB_URL, authToken: env.MUSEUMS_DB_TOKEN });
-  await ensureRegistry(registry);
-  const ref = await getOrCreateAgentDb(conversationKey, {
-    registry, org: env.TURSO_ORG, group: env.TURSO_GROUP, base: env.CELL_BASE_DB, platformToken: env.TURSO_PLATFORM_TOKEN,
-  });
-  const agentDb = createClient({ url: `libsql://${ref.hostname}`, authToken: ref.token });
-  await ensureFilesSchema(agentDb);
+// The DO base class: arms a 2-hourly render beat, and exposes the RPC methods the public routes
+// call (serve the page, rate-limit a manual refresh, seed a location, remember a reply target).
+// Routes do the actual dispatch (they hold the slug); only the alarm beat dispatches into itself.
+type FireState = { rhythmOn?: boolean; lastTrigger?: string };
 
-  // Bind the WhatsApp reply tool when reached via the channel (same pattern as museum.ts).
-  let waTools: ToolDefinition[] = [];
-  try {
-    const wa = await import('../channels/telnyx');
-    waTools = [wa.postMessage(wa.channel.parseConversationKey(conversationKey))];
-  } catch {
-    /* not a WhatsApp-dispatched session */
-  }
-
-  const pageBaseUrl = env.FIRE_PAGE_BASE ?? 'https://fire.cells.md';
-  const waFrom = digits(env.FIRE_WHATSAPP_FROM ?? '');
-  const fireTools = makeFireTools({
-    agentDb,
-    registry,
-    conversationKey,
-    pageBaseUrl,
-    waLink: waFrom ? `https://wa.me/${waFrom}` : undefined,
-    pixUrl: env.PIX_URL ?? 'https://pix.cells.md',
-    pixKey: env.PIX_API_KEY,
-  });
-
-  return {
-    model: env.FIRE_MODEL ?? 'google/gemini-3.5-flash',
-    thinkingLevel: 'low',
-    instructions: FIRE_INSTRUCTIONS,
-    cwd: '/workspace',
-    sandbox: bash(async () => new Bash({ fs: await TursoFs.create(agentDb) })),
-    tools: [...fireTools, ...waTools],
-  };
+export const cloudflare = extend<CloudflareAgentLike<FireState>>({
+  base: (Base) =>
+    class extends Base {
+      private get db(): Sql {
+        return (this as unknown as { ctx: { storage: { sql: Sql } } }).ctx.storage.sql;
+      }
+      async onStart(): Promise<void> {
+        ensureFiles(this.db);
+        if (this.state?.rhythmOn) return; // arm-once (the alarm itself persists across restarts)
+        await this.scheduleEvery(7200, 'renderBeat'); // every 2 hours
+        this.setState({ ...this.state, rhythmOn: true });
+      }
+      // Alarm beat: rebuild the page, unless it's this watcher's local quiet hours (10pm-8am).
+      async renderBeat(): Promise<void> {
+        const loc = readFile(this.db, '/LOCATION.json');
+        if (!loc) return; // nothing to watch yet
+        let tz = 'America/Denver';
+        try { tz = JSON.parse(loc).tz || tz; } catch { /* default */ }
+        if (isQuietHour(tz, new Date())) return;
+        await dispatch({ agent: 'fire', id: getDurableObjectIdentity().name, input: '__render__' });
+      }
+      // RPC: serve the published page (null if not built yet).
+      async pageHtml(): Promise<string | null> {
+        return readFile(this.db, '/public/index.html');
+      }
+      // RPC: in-app refresh gate — record + report whether a manual render is allowed (1/hour).
+      // The route does the dispatch when this returns ok.
+      async recordTrigger(): Promise<{ ok: boolean }> {
+        const now = new Date();
+        if (!canTrigger(this.state?.lastTrigger ?? null, now)) return { ok: false };
+        this.setState({ ...this.state, lastTrigger: now.toISOString() });
+        return { ok: true };
+      }
+      // RPC: seed/replace the watched location (e.g. the admin seed route, no WhatsApp needed).
+      async seedStore(opts: { lat: number; lon: number; label: string; tz: string }): Promise<void> {
+        ensureFiles(this.db);
+        writeFile(this.db, '/LOCATION.json', JSON.stringify(opts));
+      }
+      // RPC: remember where to send WhatsApp replies for this watcher.
+      async setReply(opts: { biz: string; user: string }): Promise<void> {
+        ensureFiles(this.db);
+        writeFile(this.db, '/REPLY.json', JSON.stringify(opts));
+      }
+    },
 });

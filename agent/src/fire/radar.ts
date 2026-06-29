@@ -73,9 +73,10 @@ export function renderRadar(d: FireData): string {
     })
     .join('');
 
+  // "you" is GREEN — never the ember/red the fires use — so you read as distinct from a threat.
   const you =
-    `<circle cx="${CX}" cy="${CY}" r="11" fill="none" stroke="#ff7a45" stroke-width="1" opacity="0.4"/>` +
-    `<circle cx="${CX}" cy="${CY}" r="4.5" fill="#ff7a45"/>` +
+    `<circle cx="${CX}" cy="${CY}" r="11" fill="none" stroke="#34d399" stroke-width="1" opacity="0.45"/>` +
+    `<circle cx="${CX}" cy="${CY}" r="4.5" fill="#34d399"/>` +
     `<text x="${CX}" y="${CY + 24}" fill="#8b94a3" font-size="10" text-anchor="middle">you</text>`;
 
   const nearest = fires[0];

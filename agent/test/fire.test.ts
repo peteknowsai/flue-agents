@@ -3,7 +3,7 @@ import { compass, bearingTo, aqiCategory, fetchFiresNear, type FireData, type Fi
 import { computeVerdict, isRedFlag, composeBody } from '../src/fire/compose';
 import { renderRadar } from '../src/fire/radar';
 import { renderPage } from '../src/fire/shell';
-import { isQuietHour, canTrigger, localHour } from '../src/fire/watchers';
+import { isQuietHour, canTrigger, localHour } from '../src/fire/brain';
 
 function fire(over: Partial<FireRow>): FireRow {
   return { name: 'Bucktail Fire', miles: 10, bearing: 'SW', bearingDeg: 225, place: 'Marble', lat: 0, lon: 0, acres: 900, contained: 20, discovered: '2026-06-24', ...over };
@@ -113,6 +113,7 @@ describe('renderRadar', () => {
     expect(svg).toContain('Marble'); // the place is on the radar, not just a dot
     expect(svg).toContain('polygon'); // wind arrowhead
     expect(svg).toContain('near Marble'); // caption names where
+    expect(svg).toContain('#34d399'); // "you" is green, distinct from the ember/red fires
   });
   it('escapes place/name in labels', () => {
     const svg = renderRadar(d({ fires: [fire({ name: '<x> Fire', place: '<y>', miles: 20 })] }));

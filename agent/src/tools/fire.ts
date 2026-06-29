@@ -1,52 +1,29 @@
-// Fire-agent tools, bound to ONE conversation: they read/write that watcher's own agent DB
-// (/LOCATION.json, /LAST.json, /public/index.html) and the shared watcher registry. Built per
-// session in src/agents/fire.ts. fire_status hands the agent DATA + ready-to-drop building blocks
-// (not a finished page) so it composes the informer itself each hour; generate_image lets it make
-// expressive art via pix; publish_page wraps its arrangement in the mobile shell.
+// Fire-agent tools. Storage is the DO's OWN native SQLite (fireSql) — /LOCATION.json, /MEMORY.md,
+// /LAST.json, /REPLY.json, /public/index.html all live there. No Turso, no registry. The agent
+// instance id (ctx.id) IS the page slug. fire_status returns DATA + ready building blocks; the agent
+// composes the page; publish_page wraps it in the shell; generate_image makes expressive art via pix.
 import { defineTool, type ToolDefinition } from '@flue/runtime';
-import type { Client } from '@libsql/client';
+import { getCloudflareContext } from '@flue/runtime/cloudflare';
 import * as v from 'valibot';
+import { fireSql, readFile, writeFile } from '../fire/brain';
 import { fetchFireData, fetchTimezone, type FireData } from '../fire/sources';
 import { buildBlocks, computeVerdict, type Tier } from '../fire/compose';
 import { renderPage } from '../fire/shell';
-import { ensureWatchers, upsertWatcher } from '../fire/watchers';
 
-export interface FireToolDeps {
-  agentDb: Client; // this conversation's own filesystem DB
-  registry: Client; // shared MUSEUMS_DB (holds fire_watchers)
-  conversationKey: string;
-  pageBaseUrl: string; // e.g. https://fire.cells.md
-  waLink?: string; // wa.me deep link to chat the agent
-  pixUrl?: string; // pix image service base, e.g. https://pix.cells.md
-  pixKey?: string; // pix bearer key
-}
+const env = () => getCloudflareContext().env as unknown as Cloudflare.Env;
 
-async function readFile(db: Client, path: string): Promise<string | null> {
-  const r = await db.execute({ sql: 'SELECT content FROM files WHERE path=?', args: [path] });
-  return r.rows[0] ? String(r.rows[0].content) : null;
-}
-async function writeFile(db: Client, path: string, content: string): Promise<void> {
-  await db.execute({
-    sql: `INSERT INTO files(path,content,updated_at) VALUES (?,?,datetime('now'))
-          ON CONFLICT(path) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at`,
-    args: [path, content],
-  });
-}
-
-interface StoredLocation { lat: number; lon: number; label: string }
-async function storedLocation(db: Client): Promise<StoredLocation | null> {
-  const raw = await readFile(db, '/LOCATION.json');
+interface StoredLocation { lat: number; lon: number; label: string; tz?: string }
+function storedLocation(): StoredLocation | null {
+  const raw = readFile(fireSql(), '/LOCATION.json');
   if (!raw) return null;
   try {
     const o = JSON.parse(raw);
-    if (typeof o.lat === 'number' && typeof o.lon === 'number') return { lat: o.lat, lon: o.lon, label: String(o.label ?? '') };
-  } catch {
-    /* corrupt -> treat as unset */
-  }
+    if (typeof o.lat === 'number' && typeof o.lon === 'number') return o;
+  } catch { /* corrupt */ }
   return null;
 }
 
-// A tiny snapshot of last hour's reading, so the agent can say what CHANGED (the interesting part).
+// last-hour snapshot, so the agent can say what CHANGED (the interesting part)
 interface Snapshot { aqi: number | null; nearestMi: number | null; count: number; fires: Record<string, number> }
 function snapshotOf(d: FireData): Snapshot {
   const active = d.fires.filter((f) => (f.contained ?? 0) < 100);
@@ -70,11 +47,17 @@ function deltaLines(prev: Snapshot | null, now: Snapshot): string {
   return out.length ? out.join('; ') : 'little changed since last hour';
 }
 
-export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
-  const pageUrlFor = async (): Promise<string> => {
-    const { slugFor } = await import('../fire/watchers');
-    return `${deps.pageBaseUrl}/p/${await slugFor(deps.conversationKey)}`;
-  };
+async function sendWhatsApp(biz: string, user: string, body: string): Promise<string | null> {
+  const res = await fetch('https://api.telnyx.com/v2/messages/whatsapp', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env().TELNYX_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: biz, to: user, whatsapp_message: { type: 'text', text: { body, preview_url: false } } }),
+  });
+  return ((await res.json()) as { data?: { id?: string } }).data?.id ?? null;
+}
+
+export function makeFireTools(slug: string): ToolDefinition[] {
+  const pageUrl = () => `${env().FIRE_PAGE_BASE ?? 'https://fire.cells.md'}/p/${slug}`;
 
   const set_location = defineTool({
     name: 'set_location',
@@ -83,11 +66,9 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
     input: v.object({ lat: v.number(), lon: v.number(), label: v.string() }),
     async run({ input }) {
       const { lat, lon, label } = input as StoredLocation;
-      await writeFile(deps.agentDb, '/LOCATION.json', JSON.stringify({ lat, lon, label }));
-      await ensureWatchers(deps.registry);
       const tz = (await fetchTimezone(lat, lon)) ?? 'America/Denver';
-      await upsertWatcher(deps.registry, { conversationKey: deps.conversationKey, lat, lon, label, tz });
-      return `Now watching ${label} (${lat.toFixed(3)}, ${lon.toFixed(3)}). Their live page: ${await pageUrlFor()}`;
+      writeFile(fireSql(), '/LOCATION.json', JSON.stringify({ lat, lon, label, tz }));
+      return `Now watching ${label} (${lat.toFixed(3)}, ${lon.toFixed(3)}). Their live page: ${pageUrl()}`;
     },
   });
 
@@ -98,30 +79,24 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
     input: v.object({ lat: v.optional(v.number()), lon: v.optional(v.number()) }),
     async run({ input }) {
       const arg = input as { lat?: number; lon?: number };
-      let lat = arg.lat;
-      let lon = arg.lon;
+      let { lat, lon } = arg;
       if (lat == null || lon == null) {
-        const loc = await storedLocation(deps.agentDb);
+        const loc = storedLocation();
         if (!loc) return 'No location is set yet. Ask the user to share their location, then call set_location.';
-        lat = loc.lat;
-        lon = loc.lon;
+        lat = loc.lat; lon = loc.lon;
       }
       const data = await fetchFireData(lat, lon);
       const verdict = computeVerdict(data);
       const blocks = buildBlocks(data, verdict);
 
-      // deltas vs last hour
-      const prevRaw = await readFile(deps.agentDb, '/LAST.json');
+      const sql = fireSql();
       let prev: Snapshot | null = null;
-      try { prev = prevRaw ? (JSON.parse(prevRaw) as Snapshot) : null; } catch { prev = null; }
+      try { const r = readFile(sql, '/LAST.json'); prev = r ? JSON.parse(r) : null; } catch { prev = null; }
       const now = snapshotOf(data);
-      await writeFile(deps.agentDb, '/LAST.json', JSON.stringify(now));
+      writeFile(sql, '/LAST.json', JSON.stringify(now));
 
       const fireLines = data.fires.length
-        ? data.fires
-            .slice(0, 6)
-            .map((f) => `  • ${f.name} — ${Math.round(f.miles)} mi ${f.bearing}${f.place ? `, near ${f.place}` : ''} — ${f.acres ?? '?'} ac, ${f.contained ?? '?'}% contained, since ${f.discovered ?? '?'}`)
-            .join('\n')
+        ? data.fires.slice(0, 6).map((f) => `  • ${f.name} — ${Math.round(f.miles)} mi ${f.bearing}${f.place ? `, near ${f.place}` : ''} — ${f.acres ?? '?'} ac, ${f.contained ?? '?'}% contained, since ${f.discovered ?? '?'}`).join('\n')
         : '  (none within 50 miles)';
 
       return [
@@ -132,7 +107,7 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
         `SINCE LAST HOUR: ${deltaLines(prev, now)}`,
         `DATA HEALTH: ${data.errors.length ? 'some upstream stale (' + data.errors.join(', ') + ')' : 'all fresh'}`,
         '',
-        'READY BLOCKS — drop these into the publish_page body verbatim; pick what matters this hour, order them yourself, and wrap with your own lede/headline/summary and any note. You do NOT have to use all of them.',
+        'READY BLOCKS — drop these into the publish_page body verbatim; pick what matters this hour, order them yourself, wrap with your own lede/headline/summary and any note. You do NOT have to use all of them.',
         `[RADAR — show when a fire is worth placing in space]\n${blocks.radar}`,
         `[METRICS — air + wind tiles]\n${blocks.metrics}`,
         `[FIRES — cards or the all-clear state]\n${blocks.fires}`,
@@ -145,18 +120,17 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
     name: 'generate_image',
     description:
       'Generate a photographic image to make the page expressive — e.g. the sky/landscape under the CURRENT conditions (a hazy orange smoke-choked valley, a crisp clear-blue morning over the mesas). Returns a public image URL; embed it as <div class="hero"><img src="URL" alt="..."><div class="cap">caption</div></div>. Use sparingly — one evocative hero when it genuinely sets the scene, not every hour. Describe a concrete scene; never ask for text in the image.',
-    input: v.object({
-      prompt: v.pipe(v.string(), v.minLength(8), v.maxLength(600)),
-      aspect: v.optional(v.picklist(['landscape', 'portrait', 'square'])),
-    }),
+    input: v.object({ prompt: v.pipe(v.string(), v.minLength(8), v.maxLength(600)), aspect: v.optional(v.picklist(['landscape', 'portrait', 'square'])) }),
     async run({ input }) {
       const i = input as { prompt: string; aspect?: 'landscape' | 'portrait' | 'square' };
-      if (!deps.pixUrl || !deps.pixKey) return 'Image generation is not configured (set PIX_API_KEY).';
+      const e = env();
+      const pixUrl = e.PIX_URL ?? 'https://pix.cells.md';
+      if (!e.PIX_API_KEY) return 'Image generation is not configured (set PIX_API_KEY).';
       const size = i.aspect === 'portrait' ? '1024x1536' : i.aspect === 'square' ? '1024x1024' : '1536x1024';
       try {
-        const res = await fetch(`${deps.pixUrl}/generate`, {
+        const res = await fetch(`${pixUrl}/generate`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${deps.pixKey}`, 'Content-Type': 'application/json' },
+          headers: { Authorization: `Bearer ${e.PIX_API_KEY}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: i.prompt, size, caller: 'fire-agent' }),
         });
         if (!res.ok) return `Image generation failed (${res.status}). Skip the image this time.`;
@@ -164,8 +138,8 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
         return out.url
           ? `Image ready: ${out.url}\nEmbed: <div class="hero"><img src="${out.url}" alt="${i.prompt.slice(0, 80)}"><div class="cap">your caption</div></div>`
           : 'Image generation returned no URL. Skip the image this time.';
-      } catch (e) {
-        return `Image generation error: ${e instanceof Error ? e.message : String(e)}. Skip the image this time.`;
+      } catch (er) {
+        return `Image generation error: ${er instanceof Error ? er.message : String(er)}. Skip the image this time.`;
       }
     },
   });
@@ -173,7 +147,7 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
   const publish_page = defineTool({
     name: 'publish_page',
     description:
-      'Publish the hourly informer. Provide the threat tier (clear/elevated/alert — match the danger so the page colour fits), a short headline (the single most important sentence — say WHERE a fire is, not just how far), a one-line summary, and the body HTML you composed from the building blocks (+ any free-form HTML / embedded image). Returns the public URL.',
+      'Publish the hourly informer. Provide the threat tier (clear/elevated/alert — match the danger so the page colour fits), a short headline (say WHERE a fire is, not just how far), a one-line summary, and the body HTML you composed from the building blocks (+ any free-form HTML / embedded image). Returns the public URL.',
     input: v.object({
       tier: v.picklist(['clear', 'elevated', 'alert']),
       headline: v.pipe(v.string(), v.minLength(1), v.maxLength(160)),
@@ -183,10 +157,9 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
     }),
     async run({ input }) {
       const i = input as { tier: Tier; headline: string; summary: string; body: string; label?: string };
-      const loc = await storedLocation(deps.agentDb);
+      const loc = storedLocation();
       const placeLabel = i.label || loc?.label || 'Your area';
-      const { slugFor } = await import('../fire/watchers');
-      const slug = await slugFor(deps.conversationKey);
+      const waFrom = (env().FIRE_WHATSAPP_FROM ?? '').replace(/[^0-9]/g, '');
       const html = renderPage({
         placeLabel,
         title: `${placeLabel.split(',')[0]} fire watch`,
@@ -195,13 +168,27 @@ export function makeFireTools(deps: FireToolDeps): ToolDefinition[] {
         headline: i.headline,
         summary: i.summary,
         body: i.body,
-        waLink: deps.waLink,
+        waLink: waFrom ? `https://wa.me/${waFrom}` : undefined,
         refreshPath: `/p/${slug}/refresh`,
       });
-      await writeFile(deps.agentDb, '/public/index.html', html);
-      return `Published. Live at ${await pageUrlFor()}`;
+      writeFile(fireSql(), '/public/index.html', html);
+      return `Published. Live at ${pageUrl()}`;
     },
   });
 
-  return [set_location, fire_status, generate_image, publish_page];
+  const post_whatsapp_message = defineTool({
+    name: 'post_whatsapp_message',
+    description:
+      'Send your reply to the WhatsApp conversation bound to this watcher. You MUST call this to deliver any chat reply — text you do not send via this tool is never delivered. (No-op when this watcher has no WhatsApp channel, e.g. a web-only seed.)',
+    input: v.object({ text: v.pipe(v.string(), v.minLength(1), v.maxLength(4096)) }),
+    async run({ input }) {
+      const raw = readFile(fireSql(), '/REPLY.json');
+      if (!raw) return 'No WhatsApp channel for this watcher (web-only); nothing sent.';
+      const { biz, user } = JSON.parse(raw) as { biz: string; user: string };
+      const id = await sendWhatsApp(biz, user, (input as { text: string }).text);
+      return id ? `sent (${id})` : 'send returned no id';
+    },
+  });
+
+  return [set_location, fire_status, generate_image, publish_page, post_whatsapp_message];
 }

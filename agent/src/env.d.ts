@@ -12,6 +12,7 @@ declare namespace Cloudflare {
     FIRE_PAGE_BASE?: string; // public base for the informer, default https://fire.cells.md
     PIX_URL?: string; // pix image service, default https://pix.cells.md
     PIX_API_KEY?: string; // pix bearer key (enables the generate_image tool)
+    FLUE_FIRE_AGENT: DurableObjectNamespace; // the FlueFireAgent DO namespace (Flue-generated binding)
     MUSEUMS_DB_URL: string;
     MUSEUMS_DB_TOKEN: string;
     TURSO_PLATFORM_TOKEN: string;
