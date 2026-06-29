@@ -104,6 +104,12 @@ h1{font-size:21px;line-height:1.1;letter-spacing:-.01em;margin:3px 0 0;font-weig
 .clear .t{font-size:15.5px;font-weight:700}.clear .d{font-size:14px;color:var(--ink2);margin-top:3px}
 .note{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
 .note p{margin:0;font-size:15px;color:var(--ink2);line-height:1.62}.note p+p{margin-top:10px}.note b{color:var(--ink);font-weight:700}
+.note a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+.news{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.news a{display:block;padding:13px 14px 4px;font-size:14.5px;font-weight:600;color:var(--ink);text-decoration:none}
+.news a:active{color:var(--accent)}
+.news .src{display:block;padding:0 14px 13px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
+.news .src:last-child{border-bottom:none}
 .radar{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 6px 4px;margin-top:11px}
 .radar svg{display:block;max-width:340px;margin:0 auto}
 .radar-cap{text-align:center;font-size:12.5px;color:var(--ink2);padding:4px 12px 6px;text-wrap:balance}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { compass, bearingTo, aqiCategory, fetchFiresNear, type FireData, type FireRow } from '../src/fire/sources';
 import { computeVerdict, isRedFlag, composeBody } from '../src/fire/compose';
 import { renderRadar } from '../src/fire/radar';
+import { fetchNews, newsQuery, renderNewsBlock } from '../src/fire/news';
 import { renderPage } from '../src/fire/shell';
 import { isQuietHour, canTrigger, localHour } from '../src/fire/brain';
 
@@ -119,6 +120,34 @@ describe('renderRadar', () => {
     const svg = renderRadar(d({ fires: [fire({ name: '<x> Fire', place: '<y>', miles: 20 })] }));
     expect(svg).not.toContain('<x>');
     expect(svg).toContain('&lt;x&gt;');
+  });
+});
+
+describe('fetchNews (Google News RSS)', () => {
+  const rss =
+    `<rss><channel>` +
+    `<item><title>Bucktail Fire grows overnight - The Coloradoan</title><link>https://news.google.com/a</link><pubDate>Sun, 28 Jun 2026 18:00:00 GMT</pubDate><source url="x">The Coloradoan</source></item>` +
+    `<item><title>Old smoke story - KKTV</title><link>https://news.google.com/b</link><pubDate>Mon, 01 Jun 2026 00:00:00 GMT</pubDate><source url="x">KKTV</source></item>` +
+    `</channel></rss>`;
+  const fakeFetch = (async () => ({ ok: true, text: async () => rss })) as unknown as typeof fetch;
+  it('parses recent items, strips the " - Source" suffix, drops >3-day-old', async () => {
+    const { items } = await fetchNews('paonia fire', fakeFetch, Date.parse('2026-06-28T20:00:00Z'));
+    expect(items.length).toBe(1); // the June 1 item is filtered out
+    expect(items[0].title).toBe('Bucktail Fire grows overnight');
+    expect(items[0].source).toBe('The Coloradoan');
+    expect(items[0].ageHours).toBe(2);
+  });
+  it('builds a region-level Bing query, expanding the state code', () => {
+    expect(newsQuery('Paonia, CO')).toBe('Colorado wildfire evacuation'); // "CO" -> "Colorado", region-level
+    expect(newsQuery('Bend, OR')).toBe('Oregon wildfire evacuation');
+  });
+  it('renderNewsBlock builds an escaped, linked block (empty string when no items)', () => {
+    expect(renderNewsBlock([])).toBe('');
+    const html = renderNewsBlock([{ title: 'Fire & smoke', source: 'KKTV', ageHours: 4, link: 'https://x/a' }]);
+    expect(html).toContain('class="news"');
+    expect(html).toContain('href="https://x/a"');
+    expect(html).toContain('Fire &amp; smoke'); // escaped
+    expect(html).toContain('KKTV · 4h ago');
   });
 });
 

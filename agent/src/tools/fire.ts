@@ -7,6 +7,7 @@ import { getCloudflareContext } from '@flue/runtime/cloudflare';
 import * as v from 'valibot';
 import { fireSql, readFile, writeFile } from '../fire/brain';
 import { fetchFireData, fetchTimezone, type FireData } from '../fire/sources';
+import { fetchNews, newsQuery, renderNewsBlock } from '../fire/news';
 import { buildBlocks, computeVerdict, type Tier } from '../fire/compose';
 import { renderPage } from '../fire/shell';
 
@@ -89,6 +90,13 @@ export function makeFireTools(slug: string): ToolDefinition[] {
       const verdict = computeVerdict(data);
       const blocks = buildBlocks(data, verdict);
 
+      // Fold local news in here (rather than a separate optional tool call the model may skip) so a
+      // ready "In the news" block is always in front of the agent when there's recent coverage.
+      const loc = storedLocation();
+      const activeNames = data.fires.filter((f) => (f.contained ?? 0) < 100).map((f) => f.name);
+      const news = loc ? await fetchNews(newsQuery(loc.label, activeNames)) : { items: [] };
+      const newsBlock = renderNewsBlock(news.items);
+
       const sql = fireSql();
       let prev: Snapshot | null = null;
       try { const r = readFile(sql, '/LAST.json'); prev = r ? JSON.parse(r) : null; } catch { prev = null; }
@@ -111,8 +119,30 @@ export function makeFireTools(slug: string): ToolDefinition[] {
         `[RADAR — show when a fire is worth placing in space]\n${blocks.radar}`,
         `[METRICS — air + wind tiles]\n${blocks.metrics}`,
         `[FIRES — cards or the all-clear state]\n${blocks.fires}`,
+        newsBlock ? `[NEWS — recent local headlines; include this "In the news" block]\n${newsBlock}` : '[NEWS — none in the last 3 days; skip the news block]',
         `[DEFAULT NOTE — a fine fallback; rewrite it to be specific and human]\n${blocks.note}`,
       ].join('\n');
+    },
+  });
+
+  const local_news = defineTool({
+    name: 'local_news',
+    description:
+      'Search recent local news (last ~3 days) for the color the sensors miss — evacuation notices, road closures, firefighter reports, regional smoke, what outlets are saying. Omit query to auto-search the watched place + nearby fires. Returns headlines with source, age, and a link. Cite the outlet; never present a headline as an official evacuation order.',
+    input: v.object({ query: v.optional(v.string()) }),
+    async run({ input }) {
+      let query = (input as { query?: string }).query;
+      if (!query) {
+        const loc = storedLocation();
+        if (!loc) return 'No location set; pass a query or call set_location first.';
+        let fireNames: string[] = [];
+        try { const last = readFile(fireSql(), '/LAST.json'); if (last) fireNames = Object.keys((JSON.parse(last).fires ?? {}) as object); } catch { /* none */ }
+        query = newsQuery(loc.label, fireNames);
+      }
+      const { items, error } = await fetchNews(query);
+      if (error) return `News lookup failed (${error}). Skip news this time.`;
+      if (!items.length) return 'No relevant local news in the last 3 days.';
+      return items.map((i) => `• ${i.title} — ${i.source}, ${i.ageHours}h ago\n  ${i.link}`).join('\n');
     },
   });
 
@@ -191,5 +221,5 @@ export function makeFireTools(slug: string): ToolDefinition[] {
     },
   });
 
-  return [set_location, fire_status, generate_image, publish_page, post_whatsapp_message];
+  return [set_location, fire_status, local_news, generate_image, publish_page, post_whatsapp_message];
 }
